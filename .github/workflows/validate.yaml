@@ -1,0 +1,75 @@
+name: Validate SkillVon Code
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+
+jobs:
+  validate:
+    name: Code & Syntax Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install Astral uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          version: "latest"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install Dependencies
+        run: uv sync --frozen
+
+      - name: Create Minimal CI Environment File
+        run: |
+          cat << 'EOF' > .env
+          PROJECT_NAME=SkillVon
+          BACKEND_URL=http://localhost:8000
+          FRONTEND_URL=http://localhost:3000
+          VERSION=1.0.0
+          DATABASE_URL=postgresql+asyncpg://dummy:dummy@localhost:5432/dummy_db
+          SECRET_JWT_KEY=dummy-jwt-key
+          MAIL_USERNAME=dummy
+          MAIL_PASSWORD=dummy
+          MAIL_FROM=dummy@example.com
+          ADMIN_NOTIFICATION_EMAIL=admin@example.com
+          ALLOWED_ORIGINS=["http://localhost:3000"]
+          ALLOWED_HOSTS=["localhost"]
+          R2_ENDPOINT=https://dummy.r2.cloudflarestorage.com
+          R2_ACCESS_KEY=dummy
+          R2_SECRET_KEY=dummy
+          R2_BUCKET_NAME=dummy
+          R2_PUBLIC_URL=https://pub-dummy.r2.dev
+          YOUTUBE_CLIENT_ID=dummy
+          YOUTUBE_CLIENT_SECRET=dummy
+          YOUTUBE_REFRESH_TOKEN=dummy
+          GOOGLE_CLIENT_ID=dummy
+          GOOGLE_CLIENT_SECRET=dummy
+          GOOGLE_REDIRECT_URL=http://localhost:8000/dummy/dummy
+          GOOGLE_AUTH_BASE_URL=https://accounts.google.com
+          PAYSTACK_SECRET_KEY=dummy
+          PAYSTACK_PUBLIC_KEY=dummy
+          PAYSTACK_REDIRECT_URL=http://localhost:8000/dummy/dummy
+          PAYSTACK_INITIALIZE_URL=https://api.paystack.co/transaction/initialize
+          PAYSTACK_VERIFY_URL=https://api.paystack.co/transaction/verify
+          PAYSTACK_BASE_URL=https://api.paystack.co
+          EOF
+
+      - name: Check Python Syntax & Compilation
+        run: |
+          uv run python -m compileall app/ alembic/
+
+      - name: Validate App Import & Settings Load
+        run: |
+          uv run python -c "from app.main import app; print('SkillVon FastAPI app imported and configured successfully!')"

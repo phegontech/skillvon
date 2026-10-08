@@ -1,0 +1,39 @@
+name: Deploy Skillvon Production
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy Skillvon to Netcup VPS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Deploy via SSH to Netcup VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            
+            echo "Updating skillvon code..."
+            cd /root/projects/skillvon
+            git pull origin main
+            
+            echo "Rebuilding skillvon container..."
+            cd /root/projects/deploy
+            docker compose up -d --build skillvon
+            
+            echo "Running skillvon migrations..."
+            docker exec skillvon alembic upgrade head || true
+            
+            # Cleanup old Docker images
+            docker image prune -f
+            docker builder prune -f --keep-storage 2GB
