@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enrollment Confirmation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f4f6f8;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        .email-box {
+            max-width: 600px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            overflow: hidden;
+            margin: 40px auto;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        }
+
+        .header-banner {
+            background-color: #4f46e5;
+            padding: 32px 20px;
+            text-align: center;
+        }
+
+        .header-title {
+            color: #ffffff;
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .body-content {
+            padding: 36px 32px;
+            color: #334155;
+        }
+
+        .course-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 24px 0;
+        }
+
+        .course-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 8px 0;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 12px 24px;
+            background-color: #4F46E5;
+            color: #ffffff !important;
+            text-decoration: none;
+            border-radius: 5px;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        .footer {
+            background-color: #f8fafc;
+            padding: 20px 32px;
+            text-align: center;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+
+<body>
+    <table cellpadding="0" cellspacing="0" width="100%">
+        <tr>
+            <td>
+                <table cellpadding="0" cellspacing="0" width="100%" class="email-box">
+                    <tr>
+                        <td class="header-banner">
+                            <h1 class="header-title">Enrollment Successful! 🎉</h1>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="body-content">
+                            <p style="font-size: 18px; font-weight: 600; margin-top: 0;">Hi {{ studentName }},</p>
+                            <p style="color: #475569; line-height: 1.6;">
+                                You have successfully enrolled in your course! You can now access all lectures,
+                                materials, and resources.
+                            </p>
+
+                            <div class="course-card">
+                                <h2 class="course-title">{{ courseTitle }}</h2>
+                                <p style="color: #64748b; font-size: 14px; margin: 0 0 16px 0;">Your learning journey
+                                    starts now.</p>
+
+                                <a href="{{ courseUrl }}" class="button"
+                                    style="color: #ffffff; text-decoration: none;">Go to Courses</a>
+
+                            </div>
+
+                            <p style="color: #64748b; font-size: 14px; line-height: 1.5;">
+                                If you have any questions or run into issues while taking the course, feel free to reach
+                                out to our support team.
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="footer">
+                            &copy; {{ current_year }} {{ project_name }}. All rights reserved.
+                            <p style="font-size: 12px; color: #8c959f;">Powered by <strong>Phegon Tech Limited</strong>
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+
+</html>

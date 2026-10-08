@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skillvon Lifetime Access</title>
+</head>
+
+<body
+    style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; -webkit-font-smoothing: antialiased;">
+
+    <!-- Outer Container -->
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+        style="background-color: #f8fafc; padding: 40px 16px;">
+        <tr>
+            <td align="center">
+
+                <!-- Card Container -->
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+                    style="max-width: 560px; background-color: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+
+                    <!-- Header Banner -->
+                    <!-- <tr>
+                        <td
+                            style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); padding: 36px 32px; text-align: center;">
+                            <span style="font-size: 40px; display: block; margin-bottom: 8px;">👑</span>
+                            <h1
+                                style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0; tracking: -0.02em;">
+                                Welcome to Lifetime Access</h1>
+                            <p style="color: #e0e7ff; font-size: 14px; margin: 8px 0 0 0;">Unlimited access to all
+                                current and future courses</p>
+                        </td>
+                    </tr> -->
+
+                    <!-- Main Body Content -->
+                    <tr>
+                        <td style="padding: 32px;">
+                            <p style="font-size: 16px; line-height: 24px; color: #334155; margin: 0 0 16px 0;">
+                                Hi <strong>{{ studentName }}</strong>,
+                            </p>
+
+                            <p style="font-size: 15px; line-height: 24px; color: #475569; margin: 0 0 24px 0;">
+                                Congratulations! Your payment for <strong>Lifetime Membership</strong> was successful.
+                                You now have full, unrestricted access to our entire learning platform.
+                            </p>
+
+                            <!-- Payment Receipt Summary Box -->
+                            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+                                style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 24px;">
+                                <tr>
+                                    <td style="padding: 16px 20px;">
+                                        <p
+                                            style="font-size: 12px; font-weight: 600; text-transform: uppercase; color: #64748b; margin: 0 0 12px 0; letter-spacing: 0.05em;">
+                                            Payment Details
+                                        </p>
+
+                                        <table role="presentation" width="100%" border="0" cellspacing="0"
+                                            cellpadding="0">
+                                            <tr>
+                                                <td style="font-size: 14px; color: #64748b; padding-bottom: 6px;">
+                                                    Reference Number:</td>
+                                                <td align="right"
+                                                    style="font-size: 14px; font-family: monospace; color: #1e293b; font-weight: 600; padding-bottom: 6px;">
+                                                    {{ transactionId }}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style="font-size: 14px; color: #64748b;">Amount Paid:</td>
+                                                <td align="right"
+                                                    style="font-size: 16px; color: #4f46e5; font-weight: 700;">
+                                                    {{ currencySymbol }}{{ amount }}
+                                                </td>
+                                            </tr>
+                                        </table>
+
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- Action Button -->
+                            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"
+                                style="margin-bottom: 28px;">
+                                <tr>
+                                    <td align="center">
+                                        <a href="{{ dashboardUrl }}" target="_blank"
+                                            style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 600; padding: 12px 32px; border-radius: 8px; box-shadow: 0 2px 4px rgba(99, 102, 241, 0.25);">
+                                            Explore Your Platform
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <p style="font-size: 14px; line-height: 20px; color: #64748b; margin: 0;">
+                                If you have any questions or need help navigating your dashboard, simply reply directly
+                                to this email.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td
+                            style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 32px; text-align: center;">
+                            <p style="font-size: 12px; color: #94a3b8; margin: 0;">
+                                &copy; {{ current_year }} {{project_name}}. All rights reserved.
+                            </p>
+                        </td>
+                    </tr>
+
+                </table>
+
+            </td>
+        </tr>
+    </table>
+
+</body>
+
+</html>

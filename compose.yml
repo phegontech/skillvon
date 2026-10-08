@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  # ---------------------------------------------------------------------------
+  # Reverse Proxy (Nginx)
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.31.6-alpine
+    container_name: nginx-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+    depends_on:
+      - leadx
+      - skillvon
+    networks:
+      - proxy-net
+
+  # ---------------------------------------------------------------------------
+  # Shared Database (PostgreSQL 18)
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:18-alpine
+    container_name: postgres-db
+    restart: unless-stopped
+    env_file:
+      - ./envs/.env.postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - phegon_db_data:/var/lib/postgresql
+    networks:
+      - backend-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # App 1: Leadx
+  # ---------------------------------------------------------------------------
+  leadx:
+    build:
+      context: ../leadx
+      dockerfile: Dockerfile
+    image: leadx:latest
+    pull_policy: build
+    container_name: leadx
+    restart: unless-stopped
+    env_file:
+      - ./envs/.env.leadx
+    ports:
+      - "8082:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - proxy-net
+      - backend-net
+
+  # ---------------------------------------------------------------------------
+  # App 2: Skillvon
+  # ---------------------------------------------------------------------------
+  skillvon:
+    build:
+      context: ../skillvon
+      dockerfile: Dockerfile
+    image: skillvon:latest
+    pull_policy: build
+    container_name: skillvon
+    restart: unless-stopped
+    env_file:
+      - ./envs/.env.skillvon
+    ports:
+      - "8081:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - proxy-net
+      - backend-net
+
+volumes:
+  phegon_db_data:
+
+networks:
+  proxy-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
