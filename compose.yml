@@ -44,7 +44,7 @@ services:
   # ---------------------------------------------------------------------------
   leadx:
     build:
-      context: ../leadx-backend
+      context: ../leadx
       dockerfile: Dockerfile
     image: leadx:latest
     pull_policy: build
@@ -66,7 +66,7 @@ services:
   # ---------------------------------------------------------------------------
   skillvon:
     build:
-      context: ../skillvon-backend
+      context: ../skillvon
       dockerfile: Dockerfile
     image: skillvon:latest
     pull_policy: build
