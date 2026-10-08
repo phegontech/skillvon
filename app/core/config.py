@@ -12,7 +12,6 @@ class AppSettings(BaseSettings):
     PROJECT_NAME: str
     BACKEND_URL: str
     FRONTEND_URL: str
-    RESET_PASSWORD_URL: str
     VERSION: str
 
     # --- DATABASE --
@@ -54,14 +53,9 @@ class AppSettings(BaseSettings):
     GOOGLE_REDIRECT_URL: str
     GOOGLE_AUTH_BASE_URL: str
 
-    # Payment URLS
-    PAYMENT_CONFIRMATION_URL: str
-    PAYMENT_CANCEL_URL: str
-
     # PAYMENT
     PAYSTACK_SECRET_KEY: str
     PAYSTACK_PUBLIC_KEY: str
-    PAYSTACK_WEBHOOK_SECRET: str
 
     PAYSTACK_REDIRECT_URL: str
     PAYSTACK_INITIALIZE_URL: str
