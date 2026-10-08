@@ -60,9 +60,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=[
-        "*"
-    ],  # Allows all methods (GET, POST, PUT, DELETE, PATCH, OPTIONS, etc.)
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -98,4 +96,4 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy"}
+    return {"status": "Api is healthy"}
