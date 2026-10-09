@@ -5,6 +5,7 @@ from typing import Any, Dict
 from datetime import datetime
 import aiosmtplib
 from jinja2 import Environment, FileSystemLoader
+import resend
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -15,6 +16,9 @@ from app.models.notification import Notification
 # Get a logger for this file
 logger = my_logger(__name__)
 
+# Initialize Resend API Key globally
+resend.api_key = settings.RESEND_API_KEY
+
 # Configure Jinja2 Template Directory: app/templates
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 jinja_env = Environment(loader=FileSystemLoader(str(TEMPLATES_DIR)), autoescape=True)
@@ -24,9 +28,9 @@ async def send_email(
     recipient: str,
     subject: str,
     template_name: str | None = None,
-    template_variables: Dict[str, Any] |  None = None,
+    template_variables: Dict[str, Any] | None = None,
     body: str | None = None,
-    db: AsyncSession |  None = None,
+    db: AsyncSession | None = None,
     user_id: int | None = None,  # Pass user ID here
 ) -> None:
     """
@@ -55,38 +59,45 @@ async def send_email(
         else:
             html_content = body or ""
 
-        # Construct Email Message
-        message = EmailMessage()
-        message["From"] = settings.MAIL_FROM
-        message["To"] = recipient
-        message["Subject"] = subject
-        message.add_alternative(html_content, subtype="html")
+        # # EMAIL SENDING USING RESEND HERE
+        # Construct Resend Payload using your custom domain alias
+        params: resend.Emails.SendParams = {
+            "from": settings.MAIL_FROM,  # Evaluates to: skillvon <support@skillvon.com>
+            "to": [recipient],
+            "subject": subject,
+            "html": html_content,
+        }
 
-        # Send via aiosmtplib
-
-        is_port_465 = settings.MAIL_PORT == 465
-
-        await aiosmtplib.send(
-            message,
-            hostname=settings.MAIL_HOST,
-            port=settings.MAIL_PORT,
-            username=settings.MAIL_USERNAME,
-            password=settings.MAIL_PASSWORD,
-            use_tls=is_port_465,  # True for 465, False for 587
-            start_tls=not is_port_465,  # False for 465, True for 587
-            timeout=15.0,
+        # Send asynchronously over HTTPS
+        response = await resend.Emails.send_async(params)
+        logger.info(
+            f"✅ Email successfully sent out to {recipient}. Resend ID: {response.get('id')}"
         )
-        
+
+        # # EMAIL SENDING USING SMTP HERE
+        # # Construct Email Message
+        # message = EmailMessage()
+        # message["From"] = settings.MAIL_FROM
+        # message["To"] = recipient
+        # message["Subject"] = subject
+        # message.add_alternative(html_content, subtype="html")
+
+        # # Send via aiosmtplib
+
+        # is_port_465 = settings.MAIL_PORT == 465
+
         # await aiosmtplib.send(
         #     message,
         #     hostname=settings.MAIL_HOST,
         #     port=settings.MAIL_PORT,
         #     username=settings.MAIL_USERNAME,
         #     password=settings.MAIL_PASSWORD,
-        #     start_tls=True,
+        #     use_tls=is_port_465,  # True for 465, False for 587
+        #     start_tls=not is_port_465,  # False for 465, True for 587
+        #     timeout=15.0,
         # )
 
-        logger.info(f"✅ Email successfully sent out to {recipient}")
+        # logger.info(f"✅ Email successfully sent out to {recipient}")
 
         # Save record in Database if DB session is provided
         if db:

@@ -28,8 +28,10 @@ class AppSettings(BaseSettings):
     MAIL_FROM: str
     MAIL_PORT: int = 587
     MAIL_HOST: str = "smtp.gmail.com"
+    RESEND_API_KEY: str
 
     ADMIN_NOTIFICATION_EMAIL: str
+    
 
     # CORS
     ALLOWED_ORIGINS: List[str]
