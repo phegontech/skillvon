@@ -9,8 +9,9 @@
         body {
             margin: 0;
             padding: 0;
-            background-color: #f4f6f8;
+            background-color: #f8fafc;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #475569;
         }
 
         .email-box {
@@ -19,11 +20,13 @@
             border-radius: 12px;
             overflow: hidden;
             margin: 40px auto;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05);
+            border: 1px solid #e2e8f0;
         }
 
         .header-banner {
-            background-color: #4f46e5;
+            background-color: #2563eb;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
             padding: 32px 20px;
             text-align: center;
         }
@@ -37,7 +40,7 @@
 
         .body-content {
             padding: 36px 32px;
-            color: #334155;
+            color: #0f172a;
         }
 
         .course-card {
@@ -58,12 +61,14 @@
         .button {
             display: inline-block;
             padding: 12px 24px;
-            background-color: #4F46E5;
+            background-color: #2563eb;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
             color: #ffffff !important;
             text-decoration: none;
             border-radius: 5px;
             margin-top: 15px;
             font-weight: bold;
+            box-shadow: 0 4px 14px -2px rgba(37, 99, 235, 0.35);
         }
 
         .footer {
@@ -71,7 +76,71 @@
             padding: 20px 32px;
             text-align: center;
             font-size: 13px;
-            color: #94a3b8;
+            color: #64748b;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        /* Dark Theme Overrides for Email Clients supporting prefers-color-scheme */
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #0b0f19 !important;
+                color: #cbd5e1 !important;
+            }
+
+            .email-box {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5) !important;
+            }
+
+            .header-banner {
+                background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
+            }
+
+            .header-title {
+                color: #0f172a !important;
+            }
+
+            .body-content {
+                color: #f8fafc !important;
+            }
+
+            .body-content p {
+                color: #cbd5e1 !important;
+            }
+
+            .body-content p strong {
+                color: #f8fafc !important;
+            }
+
+            .course-card {
+                background-color: #111827 !important;
+                border-color: #334155 !important;
+            }
+
+            .course-title {
+                color: #f8fafc !important;
+            }
+
+            .course-card p {
+                color: #94a3b8 !important;
+            }
+
+            .button {
+                background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
+                color: #0f172a !important;
+                box-shadow: 0 0 20px rgba(0, 242, 254, 0.3) !important;
+            }
+
+            .footer {
+                background-color: #111827 !important;
+                color: #94a3b8 !important;
+                border-top-color: #334155 !important;
+            }
+
+            .footer strong {
+                color: #f8fafc !important;
+            }
         }
     </style>
 </head>
@@ -113,7 +182,8 @@
                     <tr>
                         <td class="footer">
                             &copy; {{ current_year }} {{ project_name }}. All rights reserved.
-                            <p style="font-size: 12px; color: #8c959f;">Powered by <strong>Phegon Tech Limited</strong>
+                            <p style="font-size: 12px; color: #8c959f; margin-top: 8px;">Powered by <strong>Phegon Tech
+                                    Limited</strong>
                             </p>
                         </td>
                     </tr>

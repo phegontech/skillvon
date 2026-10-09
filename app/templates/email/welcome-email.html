@@ -5,10 +5,11 @@
     <meta charset="UTF-8">
     <title>Welcome to {{ project_name }}</title>
     <style>
+        /* Default / Light Theme Styles */
         body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f7;
-            color: #51545e;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #475569;
             margin: 0;
             padding: 0;
         }
@@ -19,37 +20,95 @@
             padding: 20px;
             background: #ffffff;
             border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05);
         }
 
         .header {
-            background-color: #4F46E5;
+            background-color: #2563eb;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
             padding: 20px;
             text-align: center;
-            color: white;
+            color: #ffffff;
             border-top-left-radius: 8px;
             border-top-right-radius: 8px;
         }
 
+        .header h1 {
+            color: #ffffff;
+            margin: 0;
+        }
+
         .body {
             padding: 20px;
+            color: #0f172a;
+        }
+
+        .body h2 {
+            color: #0f172a;
         }
 
         .button {
             display: inline-block;
             padding: 12px 24px;
-            background-color: #4F46E5;
+            background-color: #2563eb;
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
             color: #ffffff !important;
             text-decoration: none;
             border-radius: 5px;
             margin-top: 15px;
             font-weight: bold;
+            box-shadow: 0 4px 14px -2px rgba(37, 99, 235, 0.35);
         }
 
         .footer {
             padding: 20px;
             text-align: center;
             font-size: 12px;
-            color: #6b7280;
+            color: #64748b;
+            border-top: 1px solid #e2e8f0;
+            margin-top: 20px;
+        }
+
+        /* Dark Theme Overrides for Email Clients supporting prefers-color-scheme */
+        @media (prefers-color-scheme: dark) {
+            body {
+                background-color: #0b0f19 !important;
+                color: #cbd5e1 !important;
+            }
+
+            .content {
+                background: #1e293b !important;
+                border-color: #334155 !important;
+                box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5) !important;
+            }
+
+            .header {
+                background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
+            }
+
+            .header h1 {
+                color: #0f172a !important;
+            }
+
+            .body {
+                color: #f8fafc !important;
+            }
+
+            .body h2 {
+                color: #f8fafc !important;
+            }
+
+            .button {
+                background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%) !important;
+                color: #0f172a !important;
+                box-shadow: 0 0 20px rgba(0, 242, 254, 0.3) !important;
+            }
+
+            .footer {
+                color: #94a3b8 !important;
+                border-top-color: #334155 !important;
+            }
         }
     </style>
 </head>
@@ -64,12 +123,11 @@
             <p>Welcome aboard, We are excited to have you on board!</p>
             <p>Your account has been successfully created. Explore our courses, start learning, and level up your skills
                 today.</p>
-            <!-- Added inline style color: #ffffff to guarantee white text in all email clients -->
-            <a href="{{ frontend_url }}" class="button" style="color: #ffffff; text-decoration: none;">Go to Courses</a>
+            <a href="{{ frontend_url }}" class="button" style="text-decoration: none;">Go to Courses</a>
         </div>
         <div class="footer">
             <p>&copy; {{ current_year }} {{ project_name }}. All rights reserved.</p>
-            <p style="font-size: 12px; color: #8c959f;">Powered by <strong>Phegon Tech Limited</strong></p>
+            <p style="font-size: 12px;">Powered by <strong>Phegon Tech Limited</strong></p>
         </div>
     </div>
 </body>

@@ -28,6 +28,7 @@ dependencies = [
     "pypdfium2>=5.12.1",
     "python-multipart>=0.0.32",
     "reportlab>=5.0.0",
+    "resend>=2.49.1",
     "sqlalchemy>=2.0.51",
     "sse-starlette>=3.4.6",
     "uvicorn>=0.51.0",

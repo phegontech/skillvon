@@ -44,6 +44,7 @@ jobs:
           MAIL_PASSWORD=dummy
           MAIL_FROM=dummy@example.com
           ADMIN_NOTIFICATION_EMAIL=admin@example.com
+          RESEND_API_KEY=dummy
           ALLOWED_ORIGINS=["http://localhost:3000"]
           ALLOWED_HOSTS=["localhost"]
           R2_ENDPOINT=https://dummy.r2.cloudflarestorage.com
