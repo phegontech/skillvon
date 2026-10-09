@@ -46,6 +46,8 @@ async def handle_paystack_callback(
     trxref: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[bool]:
+
+    logger.info(f"inside payments/callback")
     tx_ref = reference or trxref
     if not tx_ref:
         raise BadRequestException("Missing transaction reference.")
@@ -69,6 +71,8 @@ async def handle_paystack_webhook(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[bool]:
+    
+    logger.info(f"inside payments/webhook")
     # 1. Read raw body bytes
     body_bytes = await request.body()
     paystack_signature = request.headers.get("x-paystack-signature")
