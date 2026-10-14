@@ -1,7 +1,5 @@
 # app/schemas/category.py
-from typing import Any
 
-from pydantic import model_validator
 
 from app.schemas.base import CamelBaseModel
 

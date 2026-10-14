@@ -58,7 +58,6 @@ async def get_section_by_id(db: AsyncSession, section_id: int) -> SectionRespons
 async def update_section(
     db: AsyncSession, current_user: User, section_in: SectionUpdate
 ) -> SectionResponse:
-    # Eagerly load course so accessing section.course doesn't trigger lazy loading
     result = await db.execute(
         select(Section)
         .options(selectinload(Section.course))
@@ -68,7 +67,6 @@ async def update_section(
     if not section:
         raise NotFoundException(f"Section not found with id: {section_in.id}")
 
-    # Safe to access now
     if section.course.instructor_id != current_user.id:
         raise UnauthorizedException("You are not authorized to modify this section.")
 
@@ -82,7 +80,6 @@ async def update_section(
 
 
 async def delete_section(db: AsyncSession, current_user: User, section_id: int) -> None:
-    # 1. Fetch section and eager-load course for ownership verification
     stmt = (
         select(Section)
         .where(Section.id == section_id)
@@ -94,11 +91,9 @@ async def delete_section(db: AsyncSession, current_user: User, section_id: int) 
     if not section:
         raise NotFoundException(f"Section not found with id: {section_id}")
 
-    # 2. Check ownership
     if section.course.instructor_id != current_user.id:
         raise UnauthorizedException("You are not authorized to delete this section.")
 
-    # 3. Delete section (PostgreSQL automatically deletes associated lectures)
     await db.delete(section)
     await db.commit()
 

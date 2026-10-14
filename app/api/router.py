@@ -19,6 +19,7 @@ from app.api.certificate import router as certificate_router
 from app.api.location import router as location_router
 from app.api.newsletter import router as newsletter_router
 from app.api.statistics import router as statistics_router
+from app.api.earnings import router as earnings_router
 
 api_router = APIRouter()
 
@@ -52,3 +53,4 @@ api_router.include_router(certificate_router)
 api_router.include_router(location_router)
 api_router.include_router(newsletter_router)
 api_router.include_router(statistics_router)
+api_router.include_router(earnings_router)

@@ -21,10 +21,16 @@ COPY . /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
+
 # Stage 2: Runtime image
 FROM python:3.14-slim AS runner
 
 WORKDIR /app
+
+# Install system-level runtime dependencies (FFmpeg is required here for video transcoding)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 # Non-root user setup for container production security
 RUN groupadd -g 10001 appuser && \

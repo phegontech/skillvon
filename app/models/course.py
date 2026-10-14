@@ -2,6 +2,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
@@ -86,7 +87,6 @@ class Course(Base):
     instructor_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    youtube_playlist_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     # Pre-computed cached aggregates
     average_rating: Mapped[float] = mapped_column(
@@ -189,11 +189,10 @@ class Lecture(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
 
     content_type: Mapped[ContentType] = mapped_column(String(20), nullable=False)
-    content_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    video_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    youtube_playlist_item_id: Mapped[str | None] = mapped_column(
-        String(100), nullable=True
-    )
+    content_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # Points to master.m3u8 on R2
+    # Store available resolutions processed for this lecture (e.g. ["2k", "1080p", "720p", "480p"])
+    available_resolutions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, server_default=text("'[]'"))
+    
 
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     is_preview: Mapped[bool] = mapped_column(
