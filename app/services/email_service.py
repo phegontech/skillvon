@@ -1,9 +1,7 @@
 # app/services/email_service.py
-from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Dict
 from datetime import datetime
-import aiosmtplib
 from jinja2 import Environment, FileSystemLoader
 import resend
 from sqlalchemy.ext.asyncio import AsyncSession

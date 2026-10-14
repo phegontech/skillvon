@@ -1,9 +1,7 @@
-# # app/services/paystack_service.py
+# # app/services/payment_service.py
 
 
 from decimal import Decimal
-import hmac
-import hashlib
 from typing import List
 
 import httpx
@@ -28,6 +26,7 @@ from app.models.transaction import Transaction
 from app.models.enrollment import Enrollment
 from app.services.email_service import send_email
 from app.utils.reference import generate_payment_reference
+from app.models.earning import InstructorEarning
 
 logger = my_logger(__name__)
 
@@ -341,6 +340,9 @@ async def _update_transaction_and_enrollments(
                         enrollment.course.total_enrollments or 0
                     ) + 1
 
+            # 💰 Record Instructor 70/30 Revenue Split
+            await _process_instructor_earnings(db, transaction, enrollments)
+            
             await db.commit()
 
             # Dispatch course purchase emails
@@ -537,3 +539,47 @@ async def initiate_lifetime_membership_payment(
 
     error_msg = res_data.get("message") if res_data else "Unknown error from Paystack"
     raise PaymentException(f"Failed to initialize payment: {error_msg}")
+
+
+
+
+
+async def _process_instructor_earnings(
+    db: AsyncSession, transaction: Transaction, enrollments: List[Enrollment]
+) -> None:
+    """Calculates 70% instructor share and 30% platform fee for each purchased course."""
+    for enrollment in enrollments:
+        if not enrollment.course or not enrollment.course.instructor_id:
+            continue
+
+        gross = enrollment.amount
+        # Guard against zero-price or free edge cases
+        if gross <= Decimal("0.00"):
+            continue
+
+        instructor_share = (gross * Decimal("0.70")).quantize(Decimal("0.01"))
+        platform_share = gross - instructor_share
+
+        # Check if earning record already exists for idempotency
+        existing_earning = await db.scalar(
+            select(InstructorEarning).where(
+                InstructorEarning.transaction_id == transaction.id,
+                InstructorEarning.course_id == enrollment.course.id,
+            )
+        )
+
+        if not existing_earning:
+            earning = InstructorEarning(
+                instructor_id=enrollment.course.instructor_id,
+                course_id=enrollment.course.id,
+                transaction_id=transaction.id,
+                gross_amount=gross,
+                instructor_share=instructor_share,
+                platform_share=platform_share,
+                currency=transaction.currency,
+                status="AVAILABLE",
+            )
+            db.add(earning)
+            logger.info(
+                f"💸 Credited ₦{instructor_share} (70%) to Instructor ID {enrollment.course.instructor_id}"
+            )

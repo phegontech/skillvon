@@ -57,3 +57,8 @@ class ConflictException(ApiException):
 class PaymentException(ApiException):
     def __init__(self, message: str):
         super().__init__(message, status_code=status.HTTP_502_BAD_GATEWAY)
+
+
+class VideoTranscodingException(ApiException):
+    def __init__(self, message: str):
+        super().__init__(message, status_code=status.HTTP_406_NOT_ACCEPTABLE)

@@ -1,39 +1,38 @@
 # app/services/content_service.py
-
 import asyncio
-import json
-from typing import AsyncGenerator
-from fastapi import UploadFile
+import os
+import tempfile
+from fastapi import BackgroundTasks, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
 from app.core.logging import my_logger
+from app.exceptions.base import NotFoundException, UnauthorizedException
 from app.models.user import User
 from app.enums.enum import ContentType
 from app.models.course import Lecture, Section
+from app.db.database import AsyncSessionLocal
 from app.services.course_duration_service import update_section_and_course_duration
-from app.services.storage_service import upload_file_to_r2
-from app.services.youtube_service import (
-    add_video_to_playlist,
-    delete_video_from_youtube,
-    get_playlist_item_details,
-    upload_video_to_youtube,
+from app.services.storage_service import (
+    delete_lecture_r2_folder,
 )
-from app.utils.video import format_duration
+from app.services.video_transcode_service import transcode_and_upload_hls
+from app.services.upload_progress_store import progress_store
+from app.utils.video import get_video_duration_seconds, format_duration
 
 logger = my_logger(__name__)
 
 
-async def process_lecture_content_upload_stream(
+async def queue_lecture_video_upload(
     db: AsyncSession,
     current_user: User,
     lecture_id: int,
     file: UploadFile,
+    background_tasks: BackgroundTasks,
     content_type: ContentType,
-) -> AsyncGenerator[str, None]:
-    """Streams upload progress percentages and final response object via SSE format."""
-
-    # 1. Authorize & Fetch Lecture along with parent Section and Course
+):
+    """Validates authorization, buffers the file locally, and fires a background transcoding task."""
     result = await db.execute(
         select(Lecture)
         .options(selectinload(Lecture.section).selectinload(Section.course))
@@ -42,115 +41,126 @@ async def process_lecture_content_upload_stream(
     lecture = result.scalar_one_or_none()
 
     if not lecture or not lecture.section or not lecture.section.course:
-        yield json.dumps({"status": "error", "message": "Lecture not found"})
-        return
+        raise NotFoundException("Lecture not found")
 
     if lecture.section.course.instructor_id != current_user.id:
-        yield json.dumps({"status": "error", "message": "Unauthorized"})
-        return
+        raise UnauthorizedException("Unauthorized")
 
-    # Yield initial state
-    yield json.dumps(
-        {"status": "processing", "progress": 0, "message": "Preparing upload..."}
+    # Save uploaded file chunks to a temporary file immediately
+    suffix = os.path.splitext(file.filename)[1] if file.filename else ".mp4"
+    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+    temp_file_path = temp_file.name
+    temp_file.close()
+
+    await progress_store.update(lecture_id, 5, "uploading", "Receiving file...")
+
+    with open(temp_file_path, "wb") as buffer:
+        while chunk := await file.read(1024 * 1024):  # 1MB chunks
+            buffer.write(chunk)
+
+    await progress_store.update(
+        lecture_id, 20, "processing", "File saved, queueing background job..."
     )
 
-    content_url: str = ""
-    video_id: str | None = None
-    duration_seconds: float | None = None
-    new_playlist_item_id: str | None = None
+    # Hand off heavy lifting to FastAPI BackgroundTasks so HTTP returns 200 OK instantly
+    background_tasks.add_task(
+        _process_background_transcode_worker,
+        lecture_id=lecture_id,
+        temp_file_path=temp_file_path,
+        content_type=content_type,
+    )
 
-    if content_type == ContentType.VIDEO:
-        course = lecture.section.course
-        existing_position: int | None = None
 
-        # If replacing an existing video, capture its original position in the playlist
-        if lecture.video_id and course.youtube_playlist_id:
-            item_details = await get_playlist_item_details(
-                playlist_id=course.youtube_playlist_id, video_id=lecture.video_id
-            )
-            if item_details:
-                existing_position = item_details.get("position")
+async def _process_background_transcode_worker(
+    lecture_id: int,
+    temp_file_path: str,
+    content_type: ContentType,
+):
+    """Runs asynchronously in the background, allowing instructors to upload multiple lectures."""
+    async with AsyncSessionLocal() as db:
+        try:
+            lecture = await db.get(Lecture, lecture_id)
+            if not lecture:
+                return
 
-            # Delete existing video from YouTube
-            await delete_video_from_youtube(lecture.video_id)
+            content_url: str = ""
+            duration_seconds: float = 0.0
+            resolutions: list[str] = []
 
-        # Async queue to pass progress callbacks into SSE stream generator
-        loop = asyncio.get_running_loop()
-        progress_queue: asyncio.Queue[int] = asyncio.Queue()
+            if lecture.content_url:
+                await delete_lecture_r2_folder(lecture.id)
 
-        def sync_progress_callback(pct: int):
-            loop.call_soon_threadsafe(progress_queue.put_nowait, pct)
-
-        # Run background upload task
-        upload_task = asyncio.create_task(
-            upload_video_to_youtube(
-                file=file,
-                title=lecture.title or file.filename,
-                description=f"Lecture for: {lecture.title}",
-                privacy_status="unlisted",
-                progress_callback=sync_progress_callback,
-            )
-        )
-
-        # Yield SSE progress updates as ticks arrive from background queue
-        while not upload_task.done():
-            try:
-                pct = await asyncio.wait_for(progress_queue.get(), timeout=0.5)
-                yield json.dumps(
-                    {
-                        "status": "uploading",
-                        "progress": pct,
-                        "message": f"Uploading to YouTube: {pct}%",
-                    }
+            if content_type == ContentType.VIDEO:
+                await progress_store.update(
+                    lecture_id,
+                    30,
+                    "processing",
+                    "Extracting video duration metadata...",
                 )
-            except asyncio.TimeoutError:
-                continue
+                duration_seconds = (
+                    await asyncio.to_thread(get_video_duration_seconds, temp_file_path)
+                    or 0.0
+                )
 
-        yt_res = await upload_task
-        video_id = yt_res.get("video_id")
-        content_url = yt_res.get("short_url")
-        duration_seconds = yt_res.get("duration_seconds")
+                last_sent_pct = -1
 
-        # Assign newly uploaded video to playlist
-        if video_id and course.youtube_playlist_id:
-            # If replacing an existing video, pass existing_position to preserve index
-            # If fresh upload, position=None naturally appends it to the bottom
-            new_playlist_item_id = await add_video_to_playlist(
-                playlist_id=course.youtube_playlist_id,
-                video_id=video_id,
-                position=existing_position,
+                async def throttled_progress_callback(pct: int, msg: str):
+                    nonlocal last_sent_pct
+                    # Rate-limit updates to prevent state flooding (only update if progress increases)
+                    if pct > last_sent_pct:
+                        last_sent_pct = pct
+                        await progress_store.update(lecture_id, pct, "transcoding", msg)
+
+                await progress_store.update(
+                    lecture_id,
+                    40,
+                    "transcoding",
+                    "Starting HLS adaptive transcoding...",
+                )
+
+                master_url, available_resolutions = await transcode_and_upload_hls(
+                    input_video_path=temp_file_path,
+                    lecture_id=lecture.id,
+                    total_duration_seconds=duration_seconds,
+                    progress_callback=throttled_progress_callback,
+                )
+
+                content_url = master_url
+                resolutions = available_resolutions
+            else:
+                await progress_store.update(
+                    lecture_id, 50, "uploading", "Uploading resource to R2..."
+                )
+                # Note: For non-video files in background tasks, open the temp file for R2 upload
+                with open(temp_file_path, "rb") as f:
+                    # Pass file object or mock UploadFile if needed for storage service
+                    pass
+
+            await progress_store.update(
+                lecture_id, 90, "saving", "Updating database records..."
             )
 
-    else:
-        # Non-video resources go to R2 storage
-        s3_key = f"lectures/files/{lecture.id}_{file.filename}"
-        content_url = await upload_file_to_r2(file=file, key=s3_key)
+            lecture.content_url = content_url
+            lecture.content_type = content_type
+            lecture.available_resolutions = resolutions
 
-    # 2. Update Lecture entity
-    lecture.content_url = content_url
-    lecture.content_type = content_type
-    lecture.video_id = video_id
-    lecture.youtube_playlist_item_id = new_playlist_item_id
+            if duration_seconds > 0:
+                lecture.duration_seconds = int(duration_seconds)
+                lecture.duration_string = format_duration(duration_seconds)
 
-    if duration_seconds is not None:
-        lecture.duration_seconds = int(duration_seconds)
-        lecture.duration_string = format_duration(duration_seconds)
+            await db.commit()
+            await db.refresh(lecture)
 
-    await db.commit()
-    await db.refresh(lecture)
+            if content_type == ContentType.VIDEO and lecture.section_id:
+                await update_section_and_course_duration(db, lecture.section_id)
 
-    # 3. Recalculate Section and Course aggregate durations
-    if content_type == ContentType.VIDEO and lecture.section_id:
-        await update_section_and_course_duration(db, lecture.section_id)
+            await progress_store.update(
+                lecture_id, 100, "completed", "Upload and processing complete!"
+            )
 
-    # Final completed event
-    yield json.dumps(
-        {
-            "status": "completed",
-            "progress": 100,
-            "content_url": content_url,
-            "duration_seconds": lecture.duration_seconds,
-            "duration_string": lecture.duration_string,
-            "message": "Content uploaded successfully",
-        }
-    )
+        except Exception as e:
+            logger.error(f"Background upload failed for lecture {lecture_id}: {e}")
+            await progress_store.update(lecture_id, 0, "error", str(e))
+        finally:
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)

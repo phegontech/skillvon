@@ -8,7 +8,6 @@ from app.enums.enum import (
     CourseStatus,
     EnrollmentStatus,
     EnrollmentType,
-    PaymentCurrency,
     PaymentStatus,
     UserRole,
 )
