@@ -1,30 +1,33 @@
 # app/utils/video.py
+# Here I am switching from hachoir to ffprobe
+import subprocess
+import json
 from datetime import timedelta
-from hachoir.metadata import extractMetadata
-from hachoir.parser import createParser
 from app.core.logging import my_logger
 
 logger = my_logger(__name__)
 
 
 def get_video_duration_seconds(file_path: str) -> float | None:
-    """Extracts duration from .mp4/.mov files using hachoir header metadata parsing."""
+    """Extracts duration from video files using ffprobe for maximum reliability."""
     try:
-        parser = createParser(file_path)
-        if not parser:
-            logger.warning(f"⚠️ Hachoir could not create parser for {file_path}")
-            return None
-
-        with parser:
-            metadata = extractMetadata(parser)
-            if metadata and metadata.has("duration"):
-                duration: timedelta = metadata.get("duration")
-                return float(duration.total_seconds())
-
-        logger.warning(f"⚠️ No duration metadata found in {file_path}")
-        return None
+        cmd = [
+            "ffprobe",
+            "-v",
+            "quiet",
+            "-print_format",
+            "json",
+            "-show_format",
+            file_path,
+        ]
+        result = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True
+        )
+        data = json.loads(result.stdout)
+        duration = float(data["format"]["duration"])
+        return duration
     except Exception as e:
-        logger.error(f"❌ Error extracting duration with hachoir for {file_path}: {e}")
+        logger.error(f"❌ Error extracting duration with ffprobe for {file_path}: {e}")
         return None
 
 

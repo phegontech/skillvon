@@ -1,7 +1,7 @@
 import random
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.core.logging import my_logger

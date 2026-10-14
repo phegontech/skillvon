@@ -2,12 +2,10 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, model_validator
 from app.schemas.base import CamelBaseModel
 from app.enums.enum import CourseStatus, ContentType, ResourceType
 from app.schemas.category import CategoryBase
-
-from app.schemas.review import ReviewDTO
 
 
 # --- LINK SCHEMAS ---
@@ -38,7 +36,6 @@ class LectureCreate(CamelBaseModel):
     title: str
     content_type: ContentType
     content_url: str | None = None
-    video_id: str | None = None
     is_preview: bool = False
     duration_seconds: int = 0
     duration_string: str | None = None
@@ -60,6 +57,7 @@ class LectureResponse(CamelBaseModel):
     title: str
     content_type: ContentType
     content_url: str | None = None
+    available_resolutions: list[str] = []
     video_id: str | None = None
     position: int
     is_preview: bool
@@ -67,16 +65,8 @@ class LectureResponse(CamelBaseModel):
     duration_string: str | None = None
     resources: list[ResourceSchema] = []
     links: list[LinkSchema] = []
-    youtube_playlist_item_id: str | None = None
 
 
-class ManualYouTubeLectureUpdate(CamelBaseModel):
-    id: int
-    content_type: ContentType = ContentType.VIDEO
-    content_url: str | None = None
-    video_id: str | None = None
-    youtube_playlist_item_id: str | None = None
-    duration_seconds: int = 0
 
 
 # COURSES SCHEMAS
@@ -87,7 +77,6 @@ class CourseBase(CamelBaseModel):
     cover_image_url: str | None = None
     price: Decimal = Decimal("0.00")
     is_free: bool = False
-    youtube_playlist_id: str | None = None
 
 
 class CourseSummaryResponse(CourseBase):
@@ -142,7 +131,6 @@ class CourseUpdate(CamelBaseModel):
     is_free: bool | None = None
     status: CourseStatus | None = None
     category_ids: list[int] | None = None
-    youtube_playlist_id: str | None = None
     promotional_video_url: str | None = None
 
 

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         Transaction,
     )
     from app.models.review import Review
+    from app.models.earning import InstructorEarning
 
 
 
@@ -58,6 +59,7 @@ class User(Base):
     enrollments: Mapped[list["Enrollment"]] = relationship(back_populates="student")
     certificates: Mapped[list["Certificate"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
+    earnings: Mapped[list["InstructorEarning"]] = relationship(back_populates="instructor")
     
     # Cascade delete their reviews if the user account is deleted entirely
     reviews: Mapped[list["Review"]] = relationship(back_populates="user", cascade="all, delete-orphan")

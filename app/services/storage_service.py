@@ -79,3 +79,52 @@ async def delete_file_from_r2_by_url(file_url_or_path: str | None) -> None:
     except Exception as e:
         logger.error(f"Failed to delete R2 object {file_url_or_path}: {e}")
 
+
+
+
+async def delete_lecture_r2_folder(lecture_id: int) -> None:
+    """Deletes all R2 objects strictly within the given lecture's unique folder prefix."""
+    # Updated to match your actual storage path: lectures/hls/{lecture_id}/
+    prefix = f"lectures/hls/{lecture_id}/"
+
+    try:
+        async with _r2_session.client(
+            "s3",
+            endpoint_url=settings.R2_ENDPOINT,
+            aws_access_key_id=settings.R2_ACCESS_KEY,
+            aws_secret_access_key=settings.R2_SECRET_KEY,
+        ) as s3_client:
+            paginator = s3_client.get_paginator("list_objects_v2")
+            async for page in paginator.paginate(Bucket=settings.R2_BUCKET_NAME, Prefix=prefix):
+                objects = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+                if objects:
+                    await s3_client.delete_objects(
+                        Bucket=settings.R2_BUCKET_NAME,
+                        Delete={"Objects": objects}
+                    )
+    except Exception as e:
+        logger.error(f"Failed to delete R2 files for lecture {lecture_id}: {e}")
+
+
+
+async def delete_promotional_video_r2_folder(course_id: int) -> None:
+    """Deletes all R2 objects strictly within the promotional HLS folder prefix."""
+    prefix = f"promotional/hls/{course_id}/"
+
+    try:
+        async with _r2_session.client(
+            "s3",
+            endpoint_url=settings.R2_ENDPOINT,
+            aws_access_key_id=settings.R2_ACCESS_KEY,
+            aws_secret_access_key=settings.R2_SECRET_KEY,
+        ) as s3_client:
+            paginator = s3_client.get_paginator("list_objects_v2")
+            async for page in paginator.paginate(Bucket=settings.R2_BUCKET_NAME, Prefix=prefix):
+                objects = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+                if objects:
+                    await s3_client.delete_objects(
+                        Bucket=settings.R2_BUCKET_NAME,
+                        Delete={"Objects": objects}
+                    )
+    except Exception as e:
+        logger.error(f"Failed to delete promotional video files for course {course_id}: {e}")

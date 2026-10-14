@@ -1,7 +1,6 @@
 # app/api/lecture.py
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.api.deps import require_role
 from app.models.user import User
 from app.enums.enum import UserRole
@@ -10,7 +9,6 @@ from app.schemas.course import (
     LectureCreate,
     LectureResponse,
     LectureUpdate,
-    ManualYouTubeLectureUpdate,
 )
 from app.services import lecture_service
 from app.db.database import get_db
@@ -90,19 +88,3 @@ async def delete_lecture(
         message="Lecture deleted successfully",
     )
 
-
-# TO MANUALLY UPDATE THE LECTURE URL AND VIDEO ID
-@router.put("/manual-youtube", status_code=status.HTTP_200_OK)
-async def update_lecture_youtube_manual(
-    dto: ManualYouTubeLectureUpdate,
-    db: AsyncSession = Depends(get_db),
-    instructor: User = Depends(require_role(UserRole.INSTRUCTOR)),
-) -> ApiResponse[LectureResponse]:
-    data = await lecture_service.update_lecture_youtube_manual(
-        db=db, current_user=instructor, lecture_in=dto
-    )
-    return ApiResponse(
-        status=status.HTTP_200_OK,
-        message="Lecture YouTube metadata updated successfully",
-        data=data,
-    )

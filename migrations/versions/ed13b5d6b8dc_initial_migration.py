@@ -1,8 +1,8 @@
 """initial_migration
 
-Revision ID: be64cbeac018
+Revision ID: ed13b5d6b8dc
 Revises: 
-Create Date: 2026-10-08 19:34:59.201862
+Create Date: 2026-10-15 00:01:53.165372
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'be64cbeac018'
+revision: str = 'ed13b5d6b8dc'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -85,7 +85,6 @@ def upgrade() -> None:
     sa.Column('price', sa.Numeric(precision=10, scale=2), server_default=sa.text('0.00'), nullable=False),
     sa.Column('is_free', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('instructor_id', sa.Integer(), nullable=False),
-    sa.Column('youtube_playlist_id', sa.String(length=100), nullable=True),
     sa.Column('average_rating', sa.Float(), server_default=sa.text('0.0'), nullable=False),
     sa.Column('total_reviews', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('is_bestseller', sa.Boolean(), server_default=sa.text('false'), nullable=False),
@@ -286,13 +285,33 @@ def upgrade() -> None:
     op.create_index(op.f('ix_enrollments_course_id'), 'enrollments', ['course_id'], unique=False)
     op.create_index(op.f('ix_enrollments_student_id'), 'enrollments', ['student_id'], unique=False)
     op.create_index(op.f('ix_enrollments_transaction_id'), 'enrollments', ['transaction_id'], unique=False)
+    op.create_table('instructor_earnings',
+    sa.Column('instructor_id', sa.Integer(), nullable=False),
+    sa.Column('course_id', sa.Integer(), nullable=False),
+    sa.Column('transaction_id', sa.Integer(), nullable=False),
+    sa.Column('gross_amount', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('instructor_share', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('platform_share', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('currency', sa.String(length=10), nullable=False),
+    sa.Column('status', sa.String(length=20), nullable=False),
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['course_id'], ['courses.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['instructor_id'], ['users.id'], ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['transaction_id'], ['transactions.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('transaction_id')
+    )
+    op.create_index('idx_instructor_earnings_lookup', 'instructor_earnings', ['instructor_id', 'status'], unique=False)
+    op.create_index(op.f('ix_instructor_earnings_course_id'), 'instructor_earnings', ['course_id'], unique=False)
+    op.create_index(op.f('ix_instructor_earnings_instructor_id'), 'instructor_earnings', ['instructor_id'], unique=False)
     op.create_table('lectures',
     sa.Column('section_id', sa.Integer(), nullable=False),
     sa.Column('title', sa.String(length=255), nullable=False),
     sa.Column('content_type', sa.String(length=20), nullable=False),
     sa.Column('content_url', sa.String(length=500), nullable=True),
-    sa.Column('video_id', sa.String(length=100), nullable=True),
-    sa.Column('youtube_playlist_item_id', sa.String(length=100), nullable=True),
+    sa.Column('available_resolutions', sa.JSON(), server_default=sa.text("'[]'"), nullable=True),
     sa.Column('position', sa.Integer(), nullable=False),
     sa.Column('is_preview', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('duration_seconds', sa.Integer(), server_default=sa.text('0'), nullable=False),
@@ -341,6 +360,10 @@ def downgrade() -> None:
     op.drop_table('links')
     op.drop_index(op.f('ix_lectures_section_id'), table_name='lectures')
     op.drop_table('lectures')
+    op.drop_index(op.f('ix_instructor_earnings_instructor_id'), table_name='instructor_earnings')
+    op.drop_index(op.f('ix_instructor_earnings_course_id'), table_name='instructor_earnings')
+    op.drop_index('idx_instructor_earnings_lookup', table_name='instructor_earnings')
+    op.drop_table('instructor_earnings')
     op.drop_index(op.f('ix_enrollments_transaction_id'), table_name='enrollments')
     op.drop_index(op.f('ix_enrollments_student_id'), table_name='enrollments')
     op.drop_index(op.f('ix_enrollments_course_id'), table_name='enrollments')

@@ -17,6 +17,7 @@ from app.models.notification import Notification, NewsletterSubscriber
 from app.models.review import Review
 from app.models.transaction import Transaction
 from app.models.user import PasswordResetCode, User, UserSocialLink
+from app.models.earning import InstructorEarning
 
 __all__ = [
     # Base declarative class
@@ -48,4 +49,5 @@ __all__ = [
     # Notification & Newsletter models
     "Notification",
     "NewsletterSubscriber",
+    "InstructorEarning",
 ]

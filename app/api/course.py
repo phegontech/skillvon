@@ -5,12 +5,12 @@ from fastapi import (
     Depends,
     File,
     Form,
+    HTTPException,
     Query,
     UploadFile,
     status,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from sse_starlette.sse import EventSourceResponse
 from app.api.deps import get_current_user, require_role
 from app.models.user import User
 from app.enums.enum import CourseStatus, UserRole
@@ -23,6 +23,7 @@ from app.schemas.course import (
 )
 from app.services import course_service
 from app.db.database import get_db
+from app.services.upload_progress_store import progress_store
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
 
@@ -62,27 +63,6 @@ async def upload_course_cover_picture(
     return ApiResponse(
         status=status.HTTP_200_OK, message="Cover uploaded successfully", data=url
     )
-
-
-@router.post("/promotional")
-async def upload_course_promotional_video_stream(
-    courseId: int = Form(...),
-    videoFile: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
-    instructor: User = Depends(require_role(UserRole.INSTRUCTOR)),
-):
-    """Streams promotional video upload progress to YouTube in real-time via SSE."""
-
-    async def event_generator():
-        async for data_str in course_service.process_promotional_video_upload_stream(
-            db=db,
-            course_id=courseId,
-            file=videoFile,
-            current_user=instructor,
-        ):
-            yield {"data": data_str}
-
-    return EventSourceResponse(event_generator())
 
 
 @router.get("/popular", status_code=status.HTTP_200_OK)
@@ -218,3 +198,47 @@ async def request_changes(
     return ApiResponse(
         status=status.HTTP_200_OK, message="Changes requested successfully"
     )
+
+
+@router.post("/promotional-async", status_code=status.HTTP_200_OK)
+async def upload_course_promotional_video_async(
+    courseId: int = Form(...),
+    videoFile: UploadFile = File(...),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+    db: AsyncSession = Depends(get_db),
+    instructor: User = Depends(require_role(UserRole.INSTRUCTOR)),
+):
+    """
+    Validates ownership, buffers the promotional video chunks, kicks off
+    background transcoding/R2 upload, and returns 200 OK instantly.
+    """
+    try:
+        await course_service.queue_promotional_video_upload(
+            db=db,
+            current_user=instructor,
+            course_id=courseId,
+            file=videoFile,
+            background_tasks=background_tasks,
+        )
+        return {
+            "status": "success",
+            "message": "Promotional video upload started in the background.",
+            "course_id": courseId,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/promotional-status/{course_id}", status_code=status.HTTP_200_OK)
+async def get_promotional_upload_status(
+    course_id: int,
+):
+    """
+    Lightweight endpoint polled every 10 seconds by Nuxt
+    to track promotional video upload and transcoding progress.
+    """
+    return await progress_store.get(f"promo-{course_id}")
