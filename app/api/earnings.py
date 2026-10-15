@@ -32,7 +32,7 @@ async def instructor_earnings_history_endpoint(
     year: int | None = Query(None, description="Filter by year (e.g. 2026)"),
     month: int | None = Query(None, ge=1, le=12, description="Filter by month (1-12)"),
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=500),
+    limit: int = Query(500, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     current_instructor: User = Depends(require_role(UserRole.INSTRUCTOR)),
 ):
