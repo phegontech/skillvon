@@ -44,10 +44,6 @@ class AppSettings(BaseSettings):
     R2_BUCKET_NAME: str
     R2_PUBLIC_URL: str
 
-    # YouTube API
-    YOUTUBE_CLIENT_ID: str
-    YOUTUBE_CLIENT_SECRET: str
-    YOUTUBE_REFRESH_TOKEN: str
 
     # GOOGLE OAUTH CREDENTIAL
     GOOGLE_CLIENT_ID: str
