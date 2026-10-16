@@ -16,6 +16,7 @@ from app.models.user import User
 from app.enums.enum import CourseStatus, UserRole
 from app.schemas.base import ApiResponse
 from app.schemas.course import (
+    CourseCloneDto,
     CourseCreate,
     CourseSummaryResponse,
     CourseUpdate,
@@ -37,6 +38,23 @@ async def create_course(
     data = await course_service.create_course(db, dto, instructor)
     return ApiResponse(
         status=status.HTTP_200_OK, message="Course created successfully", data=data
+    )
+
+@router.post("/clone/{course_id}", status_code=status.HTTP_201_CREATED)
+async def clone_course(
+    course_id: int,
+    dto: CourseCloneDto,  # Contains new_title and new_slug
+    db: AsyncSession = Depends(get_db),
+    instructor: User = Depends(require_role(UserRole.INSTRUCTOR)),
+) -> ApiResponse[CourseSummaryResponse]:
+    """Clones an existing course, its sections, and its lectures while sharing R2 video assets."""
+    cloned_course = await course_service.clone_course(
+        db=db, source_course_id=course_id, instructor=instructor, dto=dto
+    )
+    return ApiResponse(
+        status=status.HTTP_201_CREATED,
+        message="Course cloned successfully with shared media assets.",
+        data=CourseSummaryResponse.model_validate(cloned_course, from_attributes=True),
     )
 
 

@@ -88,6 +88,11 @@ class Course(Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
 
+    # Track if the course was created via cloning
+    is_cloned: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+
     # Pre-computed cached aggregates
     average_rating: Mapped[float] = mapped_column(
         Float, default=0.0, server_default=text("0.0"), nullable=False
@@ -174,7 +179,13 @@ class Section(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("course_id", "position", name="uq_section_course_position"),
+        UniqueConstraint(
+            "course_id",
+            "position",
+            name="uq_section_course_position",
+            deferrable=True,
+            initially="deferred",  # <-- Defers uniqueness check until commit
+        ),
     )
 
 
@@ -189,10 +200,13 @@ class Lecture(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
 
     content_type: Mapped[ContentType] = mapped_column(String(20), nullable=False)
-    content_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # Points to master.m3u8 on R2
+    content_url: Mapped[str | None] = mapped_column(
+        String(500), nullable=True
+    )  # Points to master.m3u8 on R2
     # Store available resolutions processed for this lecture (e.g. ["2k", "1080p", "720p", "480p"])
-    available_resolutions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, server_default=text("'[]'"))
-    
+    available_resolutions: Mapped[list[str] | None] = mapped_column(
+        JSON, nullable=True, server_default=text("'[]'")
+    )
 
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     is_preview: Mapped[bool] = mapped_column(
@@ -220,7 +234,13 @@ class Lecture(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("section_id", "position", name="uq_lecture_section_position"),
+        UniqueConstraint(
+            "section_id",
+            "position",
+            name="uq_lecture_section_position",
+            deferrable=True,
+            initially="deferred",  # <-- Defers uniqueness check until commit
+        ),
     )
 
 

@@ -1,4 +1,4 @@
-# app/services/content_service.py
+# # app/services/content_service.py
 import asyncio
 import os
 import tempfile
@@ -55,7 +55,7 @@ async def queue_lecture_video_upload(
     await progress_store.update(lecture_id, 5, "uploading", "Receiving file...")
 
     with open(temp_file_path, "wb") as buffer:
-        while chunk := await file.read(1024 * 1024):  # 1MB chunks
+        while chunk := await file.read(2 * 1024 * 1024):  # 2MB chunks
             buffer.write(chunk)
 
     await progress_store.update(
@@ -118,6 +118,7 @@ async def _process_background_transcode_worker(
                     "Starting HLS adaptive transcoding...",
                 )
 
+                # Receives both master URL and dynamic resolutions list (e.g. ['1080p', '720p'])
                 master_url, available_resolutions = await transcode_and_upload_hls(
                     input_video_path=temp_file_path,
                     lecture_id=lecture.id,
@@ -131,9 +132,7 @@ async def _process_background_transcode_worker(
                 await progress_store.update(
                     lecture_id, 50, "uploading", "Uploading resource to R2..."
                 )
-                # Note: For non-video files in background tasks, open the temp file for R2 upload
                 with open(temp_file_path, "rb") as f:
-                    # Pass file object or mock UploadFile if needed for storage service
                     pass
 
             await progress_store.update(

@@ -37,7 +37,6 @@ async def send_email(
     """
 
     try:
-        logger.info(f"✅ Attempting To Send Email out to {recipient}")
         # Prepare context variables and include global defaults
         context = template_variables or {}
         context.setdefault("project_name", settings.PROJECT_NAME)
@@ -68,9 +67,6 @@ async def send_email(
 
         # Send asynchronously over HTTPS
         response = await resend.Emails.send_async(params)
-        logger.info(
-            f"✅ Email successfully sent out to {recipient}. Resend ID: {response.get('id')}"
-        )
 
         # # EMAIL SENDING USING SMTP HERE
         # # Construct Email Message

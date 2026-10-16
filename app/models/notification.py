@@ -15,7 +15,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.enums.enum import NotificationType
 from app.models.base import Base
 
-
 class NewsletterSubscriber(Base):
     __tablename__ = "newsletter_subscribers"
 

@@ -27,6 +27,7 @@ from app.enums.enum import (
 from app.models.course import Course, Lecture, Section
 from app.models.enrollment import Enrollment
 from app.schemas.course import (
+    CourseCloneDto,
     CourseCreate,
     CourseSummaryResponse,
     CourseDetailResponse,
@@ -42,7 +43,7 @@ from app.services.storage_service import (
 )
 from app.services.upload_progress_store import progress_store
 from app.services.video_transcode_service import transcode_and_upload_hls
-from app.utils.video import get_video_duration_seconds
+from app.utils.video import format_duration, get_video_duration_seconds, update_course_section_and_lecture_count
 
 # Get a logger for this file
 logger = my_logger(__name__)
@@ -82,6 +83,118 @@ async def create_course(
     await db.refresh(course)
 
     return CourseSummaryResponse.model_validate(course, from_attributes=True)
+
+
+async def clone_course(
+    db: AsyncSession, source_course_id: int, instructor: User, dto: CourseCloneDto
+) -> Course:
+    # 1. Fetch source course with sections and lectures eagerly loaded
+    result = await db.execute(
+        select(Course)
+        .options(
+            selectinload(Course.sections).selectinload(Section.lectures),
+            selectinload(Course.categories),
+        )
+        .where(Course.id == source_course_id)
+    )
+    source_course = result.scalar_one_or_none()
+
+    if not source_course:
+        raise NotFoundException(f"Source course not found with ID: {source_course_id}")
+
+    if source_course.instructor_id != instructor.id:
+        raise UnauthorizedException("You are not authorized to clone this course.")
+
+    # 2. Generate slug automatically
+    final_slug = await generate_unique_course_slug(db, title=dto.new_title)
+
+    # 3. Create the new cloned course header
+    cloned_course = Course(
+        title=dto.new_title,
+        slug=final_slug,
+        subtitle=source_course.subtitle,
+        description=source_course.description,
+        price=source_course.price,
+        is_free=source_course.is_free,
+        is_cloned=True,
+        instructor_id=instructor.id,
+        categories=list(source_course.categories),
+        status=CourseStatus.DRAFT,
+        cover_image_url=None,
+        promotional_video_url=None,
+        duration_seconds=0,  # Will be calculated based on cloned lectures
+        total_sections=0,
+        total_lectures=0,
+    )
+    db.add(cloned_course)
+    await db.flush()  # Generate cloned_course.id
+
+    # 4. Build a lookup map if selective cloning was requested
+    selected_sections_map = {}
+    if dto.sections:
+        for s in dto.sections:
+            # Store lecture IDs in a set for O(1) lookups, or None if whole section is wanted
+            selected_sections_map[s.section_id] = (
+                set(s.lecture_ids) if s.lecture_ids else None
+            )
+
+    # 5. Iterate through source sections and apply selection rules
+    for src_section in source_course.sections:
+        # If filtering is active, skip sections not requested by the user
+        if dto.sections is not None:
+            if src_section.id not in selected_sections_map:
+                continue
+            allowed_lecture_ids = selected_sections_map[src_section.id]
+        else:
+            allowed_lecture_ids = None  # Clone all lectures in this section
+
+        # Filter lectures based on selection rules
+        lectures_to_clone = []
+        for src_lecture in src_section.lectures:
+            if allowed_lecture_ids is None or src_lecture.id in allowed_lecture_ids:
+                lectures_to_clone.append(src_lecture)
+
+        # Clone the section
+        cloned_section = Section(
+            course_id=cloned_course.id,
+            title=src_section.title,
+            position=src_section.position,
+        )
+        db.add(cloned_section)
+        await db.flush()  # Generate cloned_section.id
+
+        # Clone the selected lectures (sharing R2 content_url strings)
+        for src_lecture in lectures_to_clone:
+            cloned_lecture = Lecture(
+                section_id=cloned_section.id,
+                title=src_lecture.title,
+                content_type=src_lecture.content_type,
+                content_url=src_lecture.content_url,  # <-- Shares parent R2 asset safely!
+                is_preview=src_lecture.is_preview,
+                duration_seconds=src_lecture.duration_seconds,
+                duration_string=src_lecture.duration_string,
+                position=src_lecture.position,
+            )
+            db.add(cloned_lecture)
+
+    # 6. Automatically recalculate sections count, lecture count, and total duration
+    await update_course_section_and_lecture_count(db, cloned_course.id)
+
+    # Optional: Recalculate duration for the new subset of lectures
+    total_duration = (
+        await db.scalar(
+            select(func.coalesce(func.sum(Lecture.duration_seconds), 0))
+            .join(Section, Lecture.section_id == Section.id)
+            .where(Section.course_id == cloned_course.id)
+        )
+        or 0
+    )
+    cloned_course.duration_seconds = total_duration
+    cloned_course.duration_string = format_duration(float(total_duration))
+
+    await db.commit()
+    await db.refresh(cloned_course)
+    return cloned_course
 
 
 async def update_course(
@@ -505,17 +618,6 @@ async def resolve_category_id(db: AsyncSession, identifier: str | int) -> int | 
     return res.scalar_one_or_none()
 
 
-
-
-
-
-
-
-
-
-
-
-
 async def queue_promotional_video_upload(
     db: AsyncSession,
     current_user: User,
@@ -539,10 +641,12 @@ async def queue_promotional_video_upload(
     temp_file_path = temp_file.name
     temp_file.close()
 
-    await progress_store.update(upload_key, 5, "uploading", "Receiving promotional video...")
+    await progress_store.update(
+        upload_key, 5, "uploading", "Receiving promotional video..."
+    )
 
     with open(temp_file_path, "wb") as buffer:
-        while chunk := await file.read(1024 * 1024):
+        while chunk := await file.read(2 * 1024 * 1024):  # 2MB chunks
             buffer.write(chunk)
 
     await progress_store.update(
@@ -618,11 +722,16 @@ async def _process_background_promotional_transcode_worker(
             await db.refresh(course)
 
             await progress_store.update(
-                upload_key, 100, "completed", "Promotional video successfully processed and uploaded!"
+                upload_key,
+                100,
+                "completed",
+                "Promotional video successfully processed and uploaded!",
             )
 
         except Exception as e:
-            logger.error(f"Background promotional upload failed for course {course_id}: {e}")
+            logger.error(
+                f"Background promotional upload failed for course {course_id}: {e}"
+            )
             await progress_store.update(upload_key, 0, "error", str(e))
         finally:
             if os.path.exists(temp_file_path):

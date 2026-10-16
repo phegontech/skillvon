@@ -13,6 +13,7 @@ from app.schemas.newsletter import BroadcastResultResponse, NewsletterSubscribeR
 logger = logging.getLogger(__name__)
 
 
+
 async def subscribe(
     db: AsyncSession, payload: NewsletterSubscribeRequest
 ) -> NewsletterSubscriber:
@@ -25,7 +26,8 @@ async def subscribe(
     if subscriber:
         if subscriber.is_active:
             raise BadRequestException("This email is already subscribed.")
-        # Reactivate subscription
+        
+        # Reactivate subscription and ALWAYS fix missing/null subscribed_at timestamps
         subscriber.is_active = True
         subscriber.unsubscribed_at = None
         subscriber.subscribed_at = datetime.utcnow()
@@ -34,6 +36,7 @@ async def subscribe(
         subscriber = NewsletterSubscriber(
             email=payload.email,
             is_active=True,
+            subscribed_at=datetime.utcnow(),
         )
         db.add(subscriber)
 
