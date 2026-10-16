@@ -1,4 +1,4 @@
-# app/services/video_transcode_service.py
+# # app/services/video_transcode_service.py
 import asyncio
 import os
 import tempfile
@@ -22,6 +22,40 @@ def parse_time_to_seconds(time_str: str) -> float:
         return 0.0
 
 
+async def get_video_height(input_video_path: str) -> int:
+    """Probes the input video's vertical height using ffprobe."""
+    probe_cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=height",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        input_video_path,
+    ]
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *probe_cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await process.communicate()
+        if process.returncode != 0:
+            logger.warning(
+                f"ffprobe failed: {stderr.decode(errors='ignore').strip()}. Defaulting to 1440 max height."
+            )
+            return 1440
+        return int(stdout.decode().strip())
+    except Exception as e:
+        logger.warning(
+            f"Could not determine video height ({e}). Defaulting to 1440 max height."
+        )
+        return 1440
+
+
 async def transcode_and_upload_hls(
     input_video_path: str,
     lecture_id: int | None = None,
@@ -30,8 +64,8 @@ async def transcode_and_upload_hls(
     progress_callback: Callable[[int, str], Awaitable[None]] | None = None,
 ) -> tuple[str, list[str]]:
     """
-    Transcodes an input video into multi-bitrate HLS adaptive streams (2K, 1080p, 720p)
-    using the 'veryfast' speed preset and even-number dimension safeguards.
+    Dynamically transcodes an input video into multi-bitrate HLS adaptive streams
+    based on the source video's maximum supported height.
     Uploads all segments recursively to Cloudflare R2 with live file counters.
     """
     output_dir = tempfile.mkdtemp()
@@ -42,99 +76,136 @@ async def transcode_and_upload_hls(
     elif lecture_id is not None:
         base_s3_prefix = f"lectures/hls/{lecture_id}"
     else:
-        raise VideoTranscodingException("Either lecture_id or custom_prefix must be provided.")
+        raise VideoTranscodingException(
+            "Either lecture_id or custom_prefix must be provided."
+        )
 
-    # FFmpeg multi-bitrate HLS transcoding command
+    # 1. Detect source video height
+    input_height = await get_video_height(input_video_path)
+    logger.info(f"Detected source video height: {input_height}px")
+
+    # 2. Define all possible quality tiers
+    all_tiers = [
+        {
+            "name": "2k",
+            "height": 1440,
+            "v_bps": "5000k",
+            "v_max": "5350k",
+            "v_buf": "10000k",
+            "a_bps": "128k",
+        },
+        {
+            "name": "1080p",
+            "height": 1080,
+            "v_bps": "2500k",
+            "v_max": "2675k",
+            "v_buf": "5000k",
+            "a_bps": "128k",
+        },
+        {
+            "name": "720p",
+            "height": 720,
+            "v_bps": "1000k",
+            "v_max": "1070k",
+            "v_buf": "2000k",
+            "a_bps": "96k",
+        },
+    ]
+
+    # Filter tiers to only include resolutions supported by the source height
+    selected_tiers = [t for t in all_tiers if input_height >= t["height"]]
+
+    # Fallback if source video is lower than 720p (e.g., 480p)
+    if not selected_tiers:
+        selected_tiers = [all_tiers[-1]]  # Default to 720p tier
+
+    available_resolutions = [t["name"] for t in selected_tiers]
+    logger.info(
+        f"Selected HLS transcoding resolutions for this video: {available_resolutions}"
+    )
+
+    # 3. Dynamically construct FFmpeg filter_complex string
+    num_tiers = len(selected_tiers)
+    split_labels = "".join([f"[v{i+1}]" for i in range(num_tiers)])
+    filter_parts = [f"[0:v]split={num_tiers}{split_labels};"]
+
+    for i, tier in enumerate(selected_tiers):
+        h = tier["height"]
+        filter_parts.append(
+            f"[v{i+1}]scale=w='trunc(iw/ih*{h}/2)*2':h={h}:force_original_aspect_ratio=decrease[v{i+1}out];"
+        )
+    filter_complex_str = "".join(filter_parts).rstrip(";")
+
+    # 4. Build dynamic FFmpeg argument list
     ffmpeg_cmd = [
         "ffmpeg",
         "-y",
         "-i",
         input_video_path,
         "-filter_complex",
-        (
-            "[0:v]split=3[v1][v2][v3];"
-            "[v1]scale=w='trunc(iw/ih*1440/2)*2':h=1440:force_original_aspect_ratio=decrease[v1out];"
-            "[v2]scale=w='trunc(iw/ih*1080/2)*2':h=1080:force_original_aspect_ratio=decrease[v2out];"
-            "[v3]scale=w='trunc(iw/ih*720/2)*2':h=720:force_original_aspect_ratio=decrease[v3out]"
-        ),
-        # 2K Video Stream
-        "-map",
-        "[v1out]",
-        "-c:v:0",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-b:v:0",
-        "5000k",
-        "-maxrate:0",
-        "5350k",
-        "-bufsize:0",
-        "10000k",
-        # 1080p Video Stream
-        "-map",
-        "[v2out]",
-        "-c:v:1",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-b:v:1",
-        "2500k",
-        "-maxrate:1",
-        "2675k",
-        "-bufsize:1",
-        "5000k",
-        # 720p Video Stream
-        "-map",
-        "[v3out]",
-        "-c:v:2",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-b:v:2",
-        "1000k",
-        "-maxrate:2",
-        "1070k",
-        "-bufsize:2",
-        "2000k",
-        # Audio Mappings
-        "-map",
-        "0:a",
-        "-c:a:0",
-        "aac",
-        "-b:a:0",
-        "128k",
-        "-map",
-        "0:a",
-        "-c:a:1",
-        "aac",
-        "-b:a:1",
-        "128k",
-        "-map",
-        "0:a",
-        "-c:a:2",
-        "aac",
-        "-b:a:2",
-        "96k",
-        # HLS Packaging Settings
-        "-f",
-        "hls",
-        "-hls_time",
-        "8",
-        "-hls_list_size",
-        "0",
-        "-hls_segment_filename",
-        os.path.join(output_dir, "v%v/segment_%03d.ts"),
-        "-master_pl_name",
-        "master.m3u8",
-        "-var_stream_map",
-        "v:0,a:0 v:1,a:1 v:2,a:2",
-        # Stream metrics out to stderr for real-time progress parsing
-        "-progress",
-        "pipe:2",
-        os.path.join(output_dir, "v%v/prog.m3u8"),
+        filter_complex_str,
     ]
 
-    logger.info(f"Starting HLS transcoding for target prefix: {base_s3_prefix}...")
+    # Map video streams per selected tier
+    for i, tier in enumerate(selected_tiers):
+        idx = str(i)
+        ffmpeg_cmd.extend(
+            [
+                "-map",
+                f"[v{i+1}out]",
+                f"-c:v:{idx}",
+                "libx264",
+                "-preset",
+                "veryfast",
+                f"-b:v:{idx}",
+                tier["v_bps"],
+                f"-maxrate:{idx}",
+                tier["v_max"],
+                f"-bufsize:{idx}",
+                tier["v_buf"],
+            ]
+        )
+
+    # Map audio streams per selected tier
+    for i, tier in enumerate(selected_tiers):
+        idx = str(i)
+        ffmpeg_cmd.extend(
+            [
+                "-map",
+                "0:a",
+                f"-c:a:{idx}",
+                "aac",
+                f"-b:a:{idx}",
+                tier["a_bps"],
+            ]
+        )
+
+    var_stream_map_str = " ".join([f"v:{i},a:{i}" for i in range(num_tiers)])
+
+    # HLS Packaging Settings
+    ffmpeg_cmd.extend(
+        [
+            "-f",
+            "hls",
+            "-hls_time",
+            "8",
+            "-hls_list_size",
+            "0",
+            "-hls_segment_filename",
+            os.path.join(output_dir, "v%v/segment_%03d.ts"),
+            "-master_pl_name",
+            "master.m3u8",
+            "-var_stream_map",
+            var_stream_map_str,
+            "-progress",
+            "pipe:2",
+            os.path.join(output_dir, "v%v/prog.m3u8"),
+        ]
+    )
+
+    logger.info(
+        f"Starting dynamic HLS transcoding for target prefix: {base_s3_prefix}..."
+    )
 
     process = await asyncio.create_subprocess_exec(
         *ffmpeg_cmd,
@@ -162,9 +233,7 @@ async def transcode_and_upload_hls(
 
                 if mapped_pct > last_reported_pct:
                     last_reported_pct = mapped_pct
-                    await progress_callback(
-                        mapped_pct, f"Transcoding: {mapped_pct}%"
-                    )
+                    await progress_callback(mapped_pct, f"Transcoding: {mapped_pct}%")
             elif progress_callback:
                 # Fallback ticker to keep progress moving if duration is 0
                 if fallback_counter < 84:
@@ -234,6 +303,5 @@ async def transcode_and_upload_hls(
         os.rmdir(root)
 
     master_url = f"{public_domain}/{base_s3_prefix}/master.m3u8"
-    available_resolutions = ["2k", "1080p", "720p"]
 
     return master_url, available_resolutions

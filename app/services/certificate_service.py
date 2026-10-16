@@ -19,16 +19,15 @@ from app.schemas.certificate import CertificateDTO, ManualCertificateRequest
 from app.services.storage_service import upload_file_to_r2
 import pypdfium2 as pdfium
 
-
 CERT_NUMBER_LENGTH = 10
 CHARACTERS = "0123456789"
 
 
 async def _generate_unique_certificate_number(db: AsyncSession) -> str:
-    """Generates a unique Launchpad certificate string with an 'LP' prefix."""
+    """Generates a unique Skillvon certificate string with an 'SV' prefix."""
     while True:
         raw_num = "".join(secrets.choice(CHARACTERS) for _ in range(CERT_NUMBER_LENGTH))
-        cert_num = f"LP{raw_num}"
+        cert_num = f"SV{raw_num}"
 
         stmt = (
             select(func.count())
@@ -135,6 +134,7 @@ def _draw_verified_badge(c: canvas.Canvas, center_x: float, center_y: float):
     c.restoreState()
 
 
+
 def _generate_certificate_pdf_bytes(
     recipient_name: str, raw_course_title: str, certificate_number: str
 ) -> bytes:
@@ -156,7 +156,7 @@ def _generate_certificate_pdf_bytes(
     c.setFillColor(bg_color)
     c.rect(0, 0, page_width, page_height, fill=1, stroke=0)
 
-    # 2. Centered Outer Framing Borders (Left bar removed)
+    # 2. Centered Outer Framing Borders
     margin = 35
     c.setStrokeColor(navy_primary)
     c.setLineWidth(2)
@@ -171,19 +171,10 @@ def _generate_certificate_pdf_bytes(
         page_height - (margin * 2) - 10,
     )
 
-    # 3. Header: Brand Logo & Certificate Title
-    c.setFillColor(navy_dark)
-    c.setFont("Helvetica-Bold", 26)
-    c.drawString(70, page_height - 85, "SKILLVON")
-
+    # 3. Header: Centered Certificate Title (Skillvon text removed)
     c.setFillColor(navy_primary)
-    c.setFont("Helvetica-Bold", 22)
-    c.drawRightString(page_width - 70, page_height - 85, "CERTIFICATE OF COMPLETION")
-
-    # Separator Line
-    c.setStrokeColor(HexColor("#E2E8F0"))
-    c.setLineWidth(1)
-    c.line(70, page_height - 105, page_width - 70, page_height - 105)
+    c.setFont("Helvetica-Bold", 24)
+    c.drawCentredString(page_width / 2, page_height - 90, "CERTIFICATE OF COMPLETION")
 
     # 4. Body Text
     c.setFillColor(slate_gray)
@@ -251,11 +242,10 @@ def _generate_certificate_pdf_bytes(
     c.setFont("Helvetica", 10)
     c.drawString(meta_x + 85, 90, certificate_number)
 
-    # 7. Vector Signature Section (Bottom Right - Centered over Name)
+    # 7. Vector Signature Section (Bottom Right - Centered)
     sig_center_x = page_width - 200
     sig_y = 105
 
-    # Position signature so its 100pt width centers precisely over the name line
     # Position scaled signature centered over the name line
     _draw_vector_signature(c, sig_center_x - 20, sig_y + 12)
 
@@ -270,7 +260,7 @@ def _generate_certificate_pdf_bytes(
 
     c.setFillColor(slate_gray)
     c.setFont("Helvetica", 9)
-    c.drawCentredString(sig_center_x, sig_y - 30, "Head of Instruction, Launchpad")
+    c.drawCentredString(sig_center_x, sig_y - 30, "Head of Instruction, Skillvon")
 
     c.showPage()
     c.save()
@@ -311,7 +301,6 @@ async def generate_and_save_certificate(
     recipient_name = (
         f"{student.first_name or ''} {student.last_name or ''}".strip() or "Student"
     )
-    
 
     # Render vector PDF and derive crisp PNG preview image
     pdf_bytes = _generate_certificate_pdf_bytes(
@@ -350,7 +339,7 @@ async def generate_and_save_certificate(
         certificate_number=cert_number,
         image_url=image_url,
         pdf_url=pdf_url,
-        issued_at=datetime.now(timezone.utc), 
+        issued_at=datetime.now(timezone.utc),
     )
     db.add(certificate)
     await db.commit()
@@ -392,16 +381,16 @@ async def get_my_certificates(
 async def verify_certificate(
     db: AsyncSession, cert_number: str
 ) -> CertificateDTO | None:
-    """Verifies a certificate by its unique code, accepting inputs with or without the 'LP' prefix."""
+    """Verifies a certificate by its unique code, accepting inputs with or without the 'SV' prefix."""
     if not cert_number:
         return None
 
     # Clean whitespace and normalize case
     clean_number = cert_number.strip().upper()
 
-    # Automatically prepend 'LP' if missing
-    if not clean_number.startswith("LP"):
-        clean_number = f"LP{clean_number}"
+    # Automatically prepend 'SV' if missing
+    if not clean_number.startswith("SV"):
+        clean_number = f"SV{clean_number}"
 
     stmt = select(Certificate).where(Certificate.certificate_number == clean_number)
     certificate = (await db.execute(stmt)).scalar_one_or_none()

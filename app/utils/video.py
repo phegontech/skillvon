@@ -1,5 +1,9 @@
 # app/utils/video.py
 # Here I am switching from hachoir to ffprobe
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
+from app.models.course import Course, Section, Lecture
 import subprocess
 import json
 from datetime import timedelta
@@ -47,3 +51,30 @@ def format_duration(seconds: float | None) -> str:
         return f"{minutes}m {secs:02d}s"
     else:
         return f"{secs}s"
+
+
+async def update_course_section_and_lecture_count(db: AsyncSession, course_id: int):
+    """Recalculates and updates total sections and total lectures for a course."""
+    # 1. Count total sections
+    sections_count = (
+        await db.scalar(
+            select(func.count(Section.id)).where(Section.course_id == course_id)
+        )
+        or 0
+    )
+
+    # 2. Count total lectures across all sections in this course
+    lectures_count = (
+        await db.scalar(
+            select(func.count(Lecture.id))
+            .join(Section, Lecture.section_id == Section.id)
+            .where(Section.course_id == course_id)
+        )
+        or 0
+    )
+
+    # 3. Update the course record (leaves commit to the caller)
+    course = await db.get(Course, course_id)
+    if course:
+        course.total_sections = sections_count
+        course.total_lectures = lectures_count

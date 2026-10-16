@@ -8,12 +8,17 @@ from app.enums.enum import AuthProvider, UserRole
 from app.exceptions.base import BadRequestException
 from app.models.user import User
 from app.services.email_service import send_email
+
+from app.core.logging import my_logger
 from app.services.location_service import (
     DEFAULT_COUNTRY,
     DEFAULT_CURRENCY,
     get_country_and_currency_from_locale,
     resolve_location_from_request,
 )
+
+
+logger = my_logger(__name__)
 
 
 async def _get_or_create_user_from_google(
@@ -31,6 +36,12 @@ async def _get_or_create_user_from_google(
     raw_first_name = user_data.get("given_name") or user_data.get("name", "")
     raw_last_name = user_data.get("family_name", "")
     picture = user_data.get("picture")
+
+    valid_profile_url = (
+        picture 
+        if isinstance(picture, str) and picture.startswith(("http://", "https://")) 
+        else None
+    )
 
     user = await db.scalar(select(User).where(User.email == email_clean))
 
@@ -63,14 +74,25 @@ async def _get_or_create_user_from_google(
             auth_provider=AuthProvider.GOOGLE,
             country=final_country,
             currency_prefix=final_currency,
+            profile_url=valid_profile_url, 
         )
         db.add(user)
         await db.commit()
         await db.refresh(user)
-        print(f"✅ Created new user: {email} (ID: {user.id})")
+        logger.info(f"✅ Created new user: {email} (ID: {user.id})")
+
+        # ── Non-Critical: Auto-subscribe to Newsletter for Google signups ──
+        try:
+            from app.schemas.newsletter import NewsletterSubscribeRequest
+            from app.services import newsletter_service
+            
+            await newsletter_service.subscribe(db, NewsletterSubscribeRequest(email=user.email))
+        except Exception as e:
+            logger.error(f"❌ Newsletter auto-subscription failed gracefully for Google user {user.email}: {e}")
+
         return user, True
     else:
-        print(f"✅ Found existing user: {email} (ID: {user.id})")
+        logger.info(f"✅ Found existing user: {email} (ID: {user.id})")
         return user, False
 
 
@@ -105,16 +127,14 @@ async def _exchange_code_for_token(code: str) -> dict:
 async def process_google_callback_workflow(
     db: AsyncSession, code: str, background_tasks: BackgroundTasks, request: Request
 ) -> User:
-
-    print("🔄 Exchanging code for access token...")
-
+    
     token_data = await _exchange_code_for_token(code)
 
     access_token = token_data.get("access_token")
 
     if not access_token:
-        raise ValueError(
-            f"Failed to get access token from Google response: {token_data}"
+        raise BadRequestException(
+            "Failed to get access token from Google response: {token_data}"
         )
 
     print("✅ Access token obtained")
@@ -126,7 +146,7 @@ async def process_google_callback_workflow(
     print(f"📧 User email: {user_info.get('email')}")
 
     if not user_info.get("email"):
-        raise ValueError("Google user profile payload missing verified email key.")
+        raise BadRequestException("Google user profile payload missing verified email key.")
 
     # Sync with DB engine and receive both user and created boolean flag
     user, created = await _get_or_create_user_from_google(

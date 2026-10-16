@@ -1,8 +1,8 @@
-"""initial_migration
+"""initial migration
 
-Revision ID: ed13b5d6b8dc
+Revision ID: 471b2d6d9780
 Revises: 
-Create Date: 2026-10-15 00:01:53.165372
+Create Date: 2026-10-16 20:03:35.692603
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'ed13b5d6b8dc'
+revision: str = '471b2d6d9780'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -85,6 +85,7 @@ def upgrade() -> None:
     sa.Column('price', sa.Numeric(precision=10, scale=2), server_default=sa.text('0.00'), nullable=False),
     sa.Column('is_free', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('instructor_id', sa.Integer(), nullable=False),
+    sa.Column('is_cloned', sa.Boolean(), server_default=sa.text('false'), nullable=False),
     sa.Column('average_rating', sa.Float(), server_default=sa.text('0.0'), nullable=False),
     sa.Column('total_reviews', sa.Integer(), server_default=sa.text('0'), nullable=False),
     sa.Column('is_bestseller', sa.Boolean(), server_default=sa.text('false'), nullable=False),
@@ -229,7 +230,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['course_id'], ['courses.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('course_id', 'position', name='uq_section_course_position')
+    sa.UniqueConstraint('course_id', 'position', deferrable=True, initially='deferred', name='uq_section_course_position')
     )
     op.create_index(op.f('ix_sections_course_id'), 'sections', ['course_id'], unique=False)
     op.create_table('transactions',
@@ -321,7 +322,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['section_id'], ['sections.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('section_id', 'position', name='uq_lecture_section_position')
+    sa.UniqueConstraint('section_id', 'position', deferrable=True, initially='deferred', name='uq_lecture_section_position')
     )
     op.create_index(op.f('ix_lectures_section_id'), 'lectures', ['section_id'], unique=False)
     op.create_table('links',

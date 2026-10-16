@@ -109,6 +109,17 @@ async def register_user(
     await db.commit()
     await db.refresh(new_user, attribute_names=["user_links"])
 
+
+    # ── Non-Critical: Auto-subscribe to Newsletter ──
+    try:
+        from app.schemas.newsletter import NewsletterSubscribeRequest
+        from app.services import newsletter_service
+        
+        await newsletter_service.subscribe(db, NewsletterSubscribeRequest(email=new_user.email))
+    except Exception as e:
+        logger.error(f"❌ Newsletter auto-subscription failed gracefully for {new_user.email}: {e}")
+        
+
     background_tasks.add_task(
         send_email,
         recipient=new_user.email,

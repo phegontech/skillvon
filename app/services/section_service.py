@@ -1,6 +1,6 @@
 # app/services/section_service.py
 from typing import List
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from app.core.logging import my_logger
@@ -8,6 +8,7 @@ from app.exceptions.base import NotFoundException, UnauthorizedException
 from app.models.user import User
 from app.models.course import Course, Section
 from app.schemas.course import SectionCreate, SectionResponse, SectionUpdate
+from app.utils.video import update_course_section_and_lecture_count
 
 # Get a logger for this file
 logger = my_logger(__name__)
@@ -40,6 +41,9 @@ async def create_section(
         position=next_position,
     )
     db.add(section)
+
+    # recalculate and update course lecture and section count
+    await update_course_section_and_lecture_count(db, course.id)
     await db.commit()
     await db.refresh(section)
 
@@ -73,6 +77,26 @@ async def update_section(
     if section_in.title is not None:
         section.title = section_in.title
 
+    # Handle position reordering safely
+    if section_in.position is not None and section_in.position != section.position:
+
+        # ── FORCE POSTGRES TO DEFER CONSTRAINT VALIDATION ──
+        await db.execute(text("SET CONSTRAINTS uq_section_course_position DEFERRED"))
+
+        sections_result = await db.execute(
+            select(Section)
+            .where(Section.course_id == section.course_id)
+            .order_by(Section.position.asc())
+        )
+        sections = [s for s in sections_result.scalars().all() if s.id != section.id]
+
+        # Fixed the typo here (- 1 instead of missing operator)
+        new_index = max(0, min(section_in.position - 1, len(sections)))
+        sections.insert(new_index, section)
+
+        for idx, s in enumerate(sections, start=1):
+            s.position = idx
+
     await db.commit()
     await db.refresh(section)
 
@@ -95,6 +119,9 @@ async def delete_section(db: AsyncSession, current_user: User, section_id: int) 
         raise UnauthorizedException("You are not authorized to delete this section.")
 
     await db.delete(section)
+
+    # Recalculate both section & lecture counts
+    await update_course_section_and_lecture_count(db, section.course.id)
     await db.commit()
 
 

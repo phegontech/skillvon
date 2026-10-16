@@ -50,6 +50,8 @@ class LectureUpdate(CamelBaseModel):
     is_preview: bool | None = None
     duration_seconds: int | None = None
     duration_string: str | None = None
+    position: int | None = None
+    section_id: int | None = None
 
 
 class LectureResponse(CamelBaseModel):
@@ -83,11 +85,14 @@ class CourseSummaryResponse(CourseBase):
     id: int
     instructor_id: int
     average_rating: float
-    total_reviews: int
+    total_lectures: int
+    total_sections:int
     total_enrollments: int
+    total_reviews: int
     slug: str
     promotional_video_url: str | None = None
     is_bestseller: bool
+    is_cloned: bool
     status: CourseStatus
     created_at: datetime
     updated_at: datetime
@@ -122,6 +127,20 @@ class CourseCreate(CamelBaseModel):
     category_ids: list[int]
 
 
+class SectionSelectionDto(CamelBaseModel):
+    section_id: int
+    lecture_ids: list[int] | None = Field(
+        default=None, 
+        description="List of specific lecture IDs to clone. If null or empty, ALL lectures in this section are cloned."
+    )
+
+class CourseCloneDto(CamelBaseModel):
+    new_title: str = Field(..., max_length=90)
+    sections: list[SectionSelectionDto] | None = Field(
+        default=None,
+        description="Optional list of sections and lectures to clone. If omitted or null, the entire course is cloned."
+    )
+
 class CourseUpdate(CamelBaseModel):
     id: int
     title: str | None = Field(None, max_length=90)
@@ -143,6 +162,7 @@ class SectionCreate(CamelBaseModel):
 class SectionUpdate(CamelBaseModel):
     id: int
     title: str | None = None
+    position: int | None = None
 
 
 class SectionLectureResponse(CamelBaseModel):
