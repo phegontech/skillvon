@@ -21,6 +21,8 @@ from app.api.newsletter import router as newsletter_router
 from app.api.statistics import router as statistics_router
 from app.api.earnings import router as earnings_router
 from app.api.contact import router as contact_router
+from app.api.payouts import router as payouts_router
+from app.api.instructor_onboarding import router as instructor_onboarding_router
 
 api_router = APIRouter()
 
@@ -56,3 +58,5 @@ api_router.include_router(newsletter_router)
 api_router.include_router(statistics_router)
 api_router.include_router(earnings_router)
 api_router.include_router(contact_router)
+api_router.include_router(payouts_router)
+api_router.include_router(instructor_onboarding_router)

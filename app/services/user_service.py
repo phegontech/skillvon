@@ -8,9 +8,16 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import my_logger
+from app.enums.enum import UserRole
 from app.exceptions.base import BadRequestException, NotFoundException
+from app.models.course import Course
 from app.models.user import User, UserSocialLink
-from app.schemas.auth import PasswordUpdate, UserResponse, UserSocialLinkSchema
+from app.schemas.auth import (
+    InstructorBankingUpdateRequest,
+    PasswordUpdate,
+    UserResponse,
+    UserSocialLinkSchema,
+)
 from app.services.email_service import send_email
 from app.services.location_service import clean_phone_number
 from app.services.storage_service import delete_file_from_r2_by_url, upload_file_to_r2
@@ -29,9 +36,17 @@ def _capitalize(text: str | None) -> str | None:
     return text.strip().capitalize()
 
 
-async def get_all_users(db: AsyncSession) -> list[UserResponse]:
-    """Retrieves all registered users ordered by ID descending (ADMIN only)."""
-    result = await db.execute(select(User).order_by(desc(User.id)))
+async def get_all_users(
+    db: AsyncSession, role: UserRole | None = None
+) -> list[UserResponse]:
+    """Retrieves all registered users or filters by role, ordered by ID descending (ADMIN only)."""
+    stmt = select(User).order_by(desc(User.id))
+
+    if role:
+        # Filter users whose roles list/array contains the specified role
+        stmt = stmt.where(User.roles.any(role))
+
+    result = await db.execute(stmt)
     users = result.scalars().all()
     return [UserResponse.model_validate(u, from_attributes=True) for u in users]
 
@@ -191,3 +206,66 @@ async def update_user_social_links(
 
     db.add(user)
     await db.commit()
+
+
+async def update_instructor_banking(
+    db: AsyncSession,
+    current_user: User,
+    payload: InstructorBankingUpdateRequest,
+) -> User:
+    """Updates bank account payout details for an instructor."""
+    current_user.bank_name = payload.bank_name.strip()
+    current_user.account_number = payload.account_number.strip()
+    current_user.account_name = payload.account_name.strip()
+    current_user.payout_currency = "NGN"  # Enforced Naira currency
+
+    db.add(current_user)
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
+
+
+
+
+async def get_instructor_public_profile_by_name(
+    db: AsyncSession, name_slug: str
+) -> dict:
+    """Retrieves public profile, social links, ratings, and taught courses by name slug."""
+    parts = name_slug.split("-")
+    if len(parts) < 2:
+        raise NotFoundException("Invalid instructor profile URL format.")
+    
+    first_name_query = parts[0].capitalize()
+    last_name_query = " ".join(parts[1:]).title()
+
+    stmt = select(User).where(
+        User.first_name.ilike(first_name_query),
+        User.last_name.ilike(last_name_query),
+        User.roles.any(UserRole.INSTRUCTOR)
+    )
+    user = (await db.execute(stmt)).scalar_one_or_none()
+    if not user:
+        raise NotFoundException("Instructor profile not found.")
+
+    # Fetch courses taught by this instructor
+    courses_stmt = select(Course).where(Course.instructor_id == user.id)
+    courses = (await db.execute(courses_stmt)).scalars().all()
+
+    return {
+        "id": user.id,
+        "fullName": user.full_name,
+        "profileUrl": user.profile_url,
+        "about": user.about,
+        "socialLinks": user.user_links,
+        "courses": [
+            {
+                "id": c.id,
+                "title": c.title,
+                "slug": c.slug,
+                "coverImageUrl": c.cover_image_url,
+                "price": float(c.price),
+                "totalEnrollments": c.total_enrollments,
+            }
+            for c in courses
+        ]
+    }
