@@ -39,12 +39,11 @@ def _capitalize(text: str | None) -> str | None:
 async def get_all_users(
     db: AsyncSession, role: UserRole | None = None
 ) -> list[UserResponse]:
-    """Retrieves all registered users or filters by role, ordered by ID descending (ADMIN only)."""
     stmt = select(User).order_by(desc(User.id))
 
     if role:
-        # Filter users whose roles list/array contains the specified role
-        stmt = stmt.where(User.roles.any(role))
+        role_value = role.value if hasattr(role, "value") else str(role)
+        stmt = stmt.where(User.roles.contains([role_value]))
 
     result = await db.execute(stmt)
     users = result.scalars().all()
@@ -225,8 +224,6 @@ async def update_instructor_banking(
     return current_user
 
 
-
-
 async def get_instructor_public_profile_by_name(
     db: AsyncSession, name_slug: str
 ) -> dict:
@@ -234,14 +231,14 @@ async def get_instructor_public_profile_by_name(
     parts = name_slug.split("-")
     if len(parts) < 2:
         raise NotFoundException("Invalid instructor profile URL format.")
-    
+
     first_name_query = parts[0].capitalize()
     last_name_query = " ".join(parts[1:]).title()
 
     stmt = select(User).where(
         User.first_name.ilike(first_name_query),
         User.last_name.ilike(last_name_query),
-        User.roles.any(UserRole.INSTRUCTOR)
+        User.roles.any(UserRole.INSTRUCTOR),
     )
     user = (await db.execute(stmt)).scalar_one_or_none()
     if not user:
@@ -267,5 +264,28 @@ async def get_instructor_public_profile_by_name(
                 "totalEnrollments": c.total_enrollments,
             }
             for c in courses
-        ]
+        ],
     }
+
+
+
+async def admin_update_user_role(
+    db: AsyncSession, userId: int, role: UserRole, action: str
+) -> UserResponse:
+    """Admin function to add or remove a specific role from any user."""
+    user = await db.get(User, userId)
+    if not user:
+        raise NotFoundException(f"User not found with ID: {userId}")
+
+    if action == "ADD":
+        user.add_role(role)
+    elif action == "REMOVE":
+        user.remove_role(role)
+    else:
+        raise BadRequestException("Invalid action. Must be 'ADD' or 'REMOVE'.")
+
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+    return UserResponse.model_validate(user, from_attributes=True)

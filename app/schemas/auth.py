@@ -1,6 +1,6 @@
 # app/schemas/auth.py
 from datetime import datetime
-from typing import List
+from typing import List, Literal
 from pydantic import EmailStr, Field
 from app.schemas.base import CamelBaseModel  # Assuming your generic blocks live here
 from app.enums.enum import UserRole, AuthProvider, SocialLinkType
@@ -85,3 +85,9 @@ class InstructorBankingUpdateRequest(CamelBaseModel):
     bank_name: str
     account_number: str
     account_name: str 
+
+
+class AdminUpdateUserRoleRequest(CamelBaseModel):
+    user_id: int = Field(..., alias="userId")
+    role: UserRole
+    action: Literal["ADD", "REMOVE"]

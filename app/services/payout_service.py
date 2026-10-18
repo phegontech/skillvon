@@ -238,18 +238,24 @@ async def pay_specific_instructor_monthly(
     return payout_record
 
 
-
-
-
 async def get_admin_instructors_monthly_report(
     db: AsyncSession, year: int, month: int
 ) -> list[dict]:
     """
-    Admin utility: Returns all instructors along with their accumulated earnings 
+    Admin utility: Returns all instructors along with their accumulated earnings
     and payout status for a specific year and month.
     """
-    # 1. Fetch all users who have the INSTRUCTOR role
-    instructors_stmt = select(User).where(User.roles.any(UserRole.INSTRUCTOR)).order_by(User.id.desc())
+    # 1. Fetch all users who have the INSTRUCTOR role using JSON .contains()
+    instructor_role_value = (
+        UserRole.INSTRUCTOR.value
+        if hasattr(UserRole.INSTRUCTOR, "value")
+        else str(UserRole.INSTRUCTOR)
+    )
+    instructors_stmt = (
+        select(User)
+        .where(User.roles.contains([instructor_role_value]))
+        .order_by(User.id.desc())
+    )
     instructors = (await db.execute(instructors_stmt)).scalars().all()
 
     report_data = []
@@ -257,15 +263,19 @@ async def get_admin_instructors_monthly_report(
     for inst in instructors:
         # 2. Calculate total earnings for this specific instructor for the given year & month
         earnings_sum_stmt = select(
-            func.coalesce(func.sum(InstructorEarning.instructor_share), Decimal("0.00")),
-            func.count(InstructorEarning.id)
+            func.coalesce(
+                func.sum(InstructorEarning.instructor_share), Decimal("0.00")
+            ),
+            func.count(InstructorEarning.id),
         ).where(
             InstructorEarning.instructor_id == inst.id,
             extract("year", InstructorEarning.created_at) == year,
             extract("month", InstructorEarning.created_at) == month,
         )
         earnings_res = (await db.execute(earnings_sum_stmt)).first()
-        total_earnings = earnings_sum_stmt_val = earnings_res[0] if earnings_res else Decimal("0.00")
+        total_earnings = earnings_sum_stmt_val = (
+            earnings_res[0] if earnings_res else Decimal("0.00")
+        )
         sales_count = earnings_res[1] if earnings_res else 0
 
         # 3. Check payout status record for this year and month
@@ -287,22 +297,24 @@ async def get_admin_instructors_monthly_report(
         else:
             status_label = "ROLLED_OVER"
 
-        report_data.append({
-            "instructorId": inst.id,
-            "firstName": inst.first_name,
-            "lastName": inst.last_name,
-            "email": inst.email,
-            "bankName": inst.bank_name,
-            "accountNumber": inst.account_number,
-            "accountName": inst.account_name,
-            "year": year,
-            "month": month,
-            "totalEarnings": float(total_earnings),
-            "salesCount": sales_count,
-            "isPaidOut": is_paid,
-            "paidAt": payout_record.paid_at if payout_record else None,
-            "meetsMinimumThreshold": meets_minimum,
-            "status": status_label,
-        })
+        report_data.append(
+            {
+                "instructorId": inst.id,
+                "firstName": inst.first_name,
+                "lastName": inst.last_name,
+                "email": inst.email,
+                "bankName": inst.bank_name,
+                "accountNumber": inst.account_number,
+                "accountName": inst.account_name,
+                "year": year,
+                "month": month,
+                "totalEarnings": float(total_earnings),
+                "salesCount": sales_count,
+                "isPaidOut": is_paid,
+                "paidAt": payout_record.paid_at if payout_record else None,
+                "meetsMinimumThreshold": meets_minimum,
+                "status": status_label,
+            }
+        )
 
     return report_data
