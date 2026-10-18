@@ -58,8 +58,13 @@ class UserResponse(UserBase):
     auth_provider: AuthProvider
     roles: list[UserRole]
     user_links: list[UserSocialLinkSchema] = []
+    bank_name: str | None = None
+    account_number: str | None = None
+    account_name: str | None = None
+    payout_currency: str = "NGN"
     created_at: datetime
     updated_at: datetime
+
 
 
 class PasswordUpdate(CamelBaseModel):
@@ -74,3 +79,9 @@ class PasswordResetRequest(CamelBaseModel):
 class PasswordResetConfirm(CamelBaseModel):
     code: str
     new_password: str
+
+
+class InstructorBankingUpdateRequest(CamelBaseModel):
+    bank_name: str
+    account_number: str
+    account_name: str 

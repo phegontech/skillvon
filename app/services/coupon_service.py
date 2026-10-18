@@ -15,6 +15,7 @@ from app.enums.enum import PaymentCurrency, UserRole
 from app.models.course import Coupon, Course
 from app.schemas.coupon import (
     CouponDTO,
+    CouponSalesSummary,
     CouponValidationRequest,
     CouponValidationResponse,
 )
@@ -232,9 +233,7 @@ async def validate_and_calculate_discount(
         if c.id == target.id:
             total_amount += discounted_price
         else:
-            total_amount += (
-                c.price if body.currency == PaymentCurrency.NGN else c.price
-            )
+            total_amount += c.price if body.currency == PaymentCurrency.NGN else c.price
 
     return CouponValidationResponse(
         discounted_amount=total_amount.quantize(
@@ -242,3 +241,34 @@ async def validate_and_calculate_discount(
         ),
         message="Coupon applied successfully!",
     )
+
+
+async def get_coupon_sales_summary(
+    db: AsyncSession, page: int = 1, size: int = 100
+) -> list[CouponSalesSummary]:
+    """Fetches a summary of all platform coupons along with course titles and performance metrics."""
+    stmt = (
+        select(Coupon, Course)
+        .join(Course, Coupon.applicable_course_id == Course.id)
+        .order_by(Coupon.id.desc())
+        .offset((page - 1) * size)
+        .limit(size)
+    )
+    results = (await db.execute(stmt)).all()
+
+    summaries = []
+    for coupon, course in results:
+        # Note: total_transactions and revenues can be wired up to your Transaction table aggregates later
+        summaries.append(
+            CouponSalesSummary(
+                code=coupon.code,
+                course_title=course.title,
+                discount_percentage=coupon.discount_percentage,
+                is_active=coupon.is_active,
+                expiration_date=coupon.expiration_date,
+                total_transactions=0,
+                total_revenue=Decimal("0.00"),
+                platform_revenue=Decimal("0.00"),
+            )
+        )
+    return summaries

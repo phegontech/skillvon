@@ -7,6 +7,7 @@ from app.models.user import User
 from app.enums.enum import UserRole
 from app.schemas.base import ApiResponse
 from app.schemas.coupon import CouponSalesReport, CouponSalesSummary
+from app.services import coupon_service
 
 router = APIRouter(prefix="/coupon-sales", tags=["Coupon Sales"])
 
@@ -17,16 +18,13 @@ async def get_sales_by_coupon_code(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.INSTRUCTOR)),
 ) -> ApiResponse[CouponSalesReport]:
-    # Placeholder: Aggregate enrollments and transactions associated with this code
+    report = await coupon_service.get_sales_report_by_code(
+        db, coupon_code, current_user
+    )
     return ApiResponse(
         status=status.HTTP_200_OK,
         message="Coupon sales report retrieved successfully",
-        data=CouponSalesReport(
-            coupon={"code": coupon_code, "discount_percentage": "0.10", "applicable_course_id": 1},
-            total_transactions=0,
-            total_enrollments=0,
-            total_revenue=0.00,
-        ),
+        data=report,
     )
 
 
@@ -35,10 +33,11 @@ async def get_coupon_sales_summary(
     page: int = Query(1, ge=1),
     size: int = Query(100, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_role(UserRole.ADMIN)),
+    _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> ApiResponse[list[CouponSalesSummary]]:
+    summary = await coupon_service.get_coupon_sales_summary(db, page, size)
     return ApiResponse(
         status=status.HTTP_200_OK,
         message="Coupon sales summary retrieved successfully",
-        data=[],
+        data=summary,
     )

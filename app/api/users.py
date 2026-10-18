@@ -1,11 +1,21 @@
 # app/api/users.py
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    Query,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_role
 from app.models.user import User
 from app.enums.enum import UserRole
 from app.schemas.auth import (
+    InstructorBankingUpdateRequest,
     PasswordUpdate,
     UserResponse,
     UserSocialLinksUpdateRequest,
@@ -19,11 +29,14 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 @router.get("/all", status_code=status.HTTP_200_OK)
 async def get_all_users(
+    role: UserRole | None = Query(
+        None, description="Optional role filter (e.g. INSTRUCTOR, ADMIN, STUDENT)"
+    ),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> ApiResponse[list[UserResponse]]:
-    """Retrieves all registered users (Admin only)."""
-    users = await user_service.get_all_users(db)
+    """Retrieves all registered users or filters by role (Admin only)."""
+    users = await user_service.get_all_users(db, role=role)
     return ApiResponse(
         status=status.HTTP_200_OK,
         message="Users fetched successfully",
@@ -150,4 +163,37 @@ async def check_is_lifetime_status_api(
         status=status.HTTP_200_OK,
         message="Lifetime Status Fetched Successfully",
         data={"isLifetimeMember": current_user.is_lifetime_member},
+    )
+
+
+# Instructor to update banking details
+@router.put("/banking", status_code=status.HTTP_200_OK)
+async def update_instructor_banking_endpoint(
+    payload: InstructorBankingUpdateRequest,
+    current_user: User = Depends(require_role(UserRole.INSTRUCTOR)),
+    db: AsyncSession = Depends(get_db),
+) -> ApiResponse[UserResponse]:
+    """Updates payout bank account details for the authenticated instructor."""
+    updated_user = await user_service.update_instructor_banking(
+        db, current_user, payload
+    )
+    return ApiResponse(
+        status=status.HTTP_200_OK,
+        message="Instructor bank details updated successfully",
+        data=UserResponse.model_validate(updated_user, from_attributes=True),
+    )
+
+
+
+@router.get("/public/by-name/{name_slug}", status_code=status.HTTP_200_OK)
+async def get_instructor_public_profile_by_name(
+    name_slug: str,
+    db: AsyncSession = Depends(get_db),
+) -> ApiResponse[dict]:
+    """Retrieves public profile, social links, ratings, and taught courses by name slug (e.g., john-doe)."""
+    profile_data = await user_service.get_instructor_public_profile_by_name(db, name_slug)
+    return ApiResponse(
+        status=status.HTTP_200_OK,
+        message="Instructor public portfolio fetched successfully",
+        data=profile_data,
     )

@@ -1,8 +1,8 @@
 """initial migration
 
-Revision ID: 471b2d6d9780
+Revision ID: 11a1c7d34329
 Revises: 
-Create Date: 2026-10-16 20:03:35.692603
+Create Date: 2026-10-18 16:45:01.292078
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '471b2d6d9780'
+revision: str = '11a1c7d34329'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -61,6 +61,10 @@ def upgrade() -> None:
     sa.Column('auth_provider', sa.String(length=20), server_default=sa.text("'email'"), nullable=False),
     sa.Column('roles', postgresql.JSONB(astext_type=sa.Text()).with_variant(sa.JSON(), 'mysql').with_variant(sa.JSON(), 'sqlite'), server_default=sa.text('\'["student"]\''), nullable=False),
     sa.Column('is_lifetime_member', sa.Boolean(), server_default=sa.text('false'), nullable=False),
+    sa.Column('bank_name', sa.String(length=100), nullable=True),
+    sa.Column('account_number', sa.String(length=20), nullable=True),
+    sa.Column('account_name', sa.String(length=150), nullable=True),
+    sa.Column('payout_currency', sa.String(length=10), server_default=sa.text("'NGN'"), nullable=False),
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),

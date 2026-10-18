@@ -30,8 +30,8 @@ if TYPE_CHECKING:
     from app.models.earning import InstructorEarning
 
 
-
 JSONType = JSONB().with_variant(JSON(), "mysql", "sqlite")
+
 
 class User(Base):
     __tablename__ = "users"
@@ -40,35 +40,73 @@ class User(Base):
     last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     phone_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    currency_prefix: Mapped[str] = mapped_column(String(10), default="NGN", server_default=text("'NGN'"), nullable=False)
+    currency_prefix: Mapped[str] = mapped_column(
+        String(10), default="NGN", server_default=text("'NGN'"), nullable=False
+    )
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     profile_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     password: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
     about: Mapped[str | None] = mapped_column(Text, nullable=True)
-    
-    auth_provider: Mapped[AuthProvider] = mapped_column(String(20), default=AuthProvider.EMAIL, server_default=text(f"'{AuthProvider.EMAIL}'"), nullable=False)
-    roles: Mapped[list[UserRole]] = mapped_column(MutableList.as_mutable(JSONType), default=lambda: [UserRole.STUDENT], server_default=text(f"'[\"{UserRole.STUDENT}\"]'"), nullable=False)
-    is_lifetime_member: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+
+    auth_provider: Mapped[AuthProvider] = mapped_column(
+        String(20),
+        default=AuthProvider.EMAIL,
+        server_default=text(f"'{AuthProvider.EMAIL}'"),
+        nullable=False,
+    )
+    roles: Mapped[list[UserRole]] = mapped_column(
+        MutableList.as_mutable(JSONType),
+        default=lambda: [UserRole.STUDENT],
+        server_default=text(f"'[\"{UserRole.STUDENT}\"]'"),
+        nullable=False,
+    )
+    is_lifetime_member: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+
+    # Instructor Payout
+    bank_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    account_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    account_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    payout_currency: Mapped[str] = mapped_column(
+        String(10), default="NGN", server_default=text("'NGN'"), nullable=False
+    )
 
     # Relationships
-    user_links: Mapped[list["UserSocialLink"]] = relationship(back_populates="user", cascade="all, delete-orphan", lazy="selectin")
-    cart: Mapped["Cart | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
-    password_reset_code: Mapped["PasswordResetCode | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    user_links: Mapped[list["UserSocialLink"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", lazy="selectin"
+    )
+    cart: Mapped["Cart | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
+    password_reset_code: Mapped["PasswordResetCode | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan"
+    )
     courses_taught: Mapped[list["Course"]] = relationship(back_populates="instructor")
     enrollments: Mapped[list["Enrollment"]] = relationship(back_populates="student")
-    certificates: Mapped[list["Certificate"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    certificates: Mapped[list["Certificate"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
-    earnings: Mapped[list["InstructorEarning"]] = relationship(back_populates="instructor")
-    
+    earnings: Mapped[list["InstructorEarning"]] = relationship(
+        back_populates="instructor"
+    )
+
     # Cascade delete their reviews if the user account is deleted entirely
-    reviews: Mapped[list["Review"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    reviews: Mapped[list["Review"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (Index("idx_users_is_active", "is_active"),)
 
     @property
     def full_name(self) -> str:
-        names = [name for name in (self.first_name, self.last_name) if name and name.strip()]
+        names = [
+            name for name in (self.first_name, self.last_name) if name and name.strip()
+        ]
         return " ".join(names) if names else "Valued Member"
 
     def has_role(self, role: UserRole | str) -> bool:
