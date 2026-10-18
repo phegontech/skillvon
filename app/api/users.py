@@ -15,6 +15,7 @@ from app.api.deps import get_current_user, require_role
 from app.models.user import User
 from app.enums.enum import UserRole
 from app.schemas.auth import (
+    AdminUpdateUserRoleRequest,
     InstructorBankingUpdateRequest,
     PasswordUpdate,
     UserResponse,
@@ -28,14 +29,11 @@ router = APIRouter(prefix="/users", tags=["Users"])
 
 
 @router.get("/all", status_code=status.HTTP_200_OK)
-async def get_all_users(
-    role: UserRole | None = Query(
-        None, description="Optional role filter (e.g. INSTRUCTOR, ADMIN, STUDENT)"
-    ),
+async def get_all_users_api(
+    role: UserRole | None = None,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_role(UserRole.ADMIN)),
 ) -> ApiResponse[list[UserResponse]]:
-    """Retrieves all registered users or filters by role (Admin only)."""
     users = await user_service.get_all_users(db, role=role)
     return ApiResponse(
         status=status.HTTP_200_OK,
@@ -45,10 +43,9 @@ async def get_all_users(
 
 
 @router.get("/account", status_code=status.HTTP_200_OK)
-async def get_own_account_details(
+async def get_own_account_details_api(
     current_user: User = Depends(get_current_user),
 ) -> ApiResponse[UserResponse]:
-    """Retrieves account details for the currently authenticated user."""
     user_data = await user_service.get_own_account_details(current_user)
     return ApiResponse(
         status=status.HTTP_200_OK,
@@ -58,7 +55,7 @@ async def get_own_account_details(
 
 
 @router.get("/public/{user_id}", status_code=status.HTTP_200_OK)
-async def get_public_profile(
+async def get_public_profile_api(
     user_id: int,
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[UserResponse]:
@@ -72,7 +69,7 @@ async def get_public_profile(
 
 
 @router.put("/update", status_code=status.HTTP_200_OK)
-async def update_own_account(
+async def update_own_account_api(
     first_name: str | None = Form(None, alias="firstName"),
     last_name: str | None = Form(None, alias="lastName"),
     phone_number: str | None = Form(None, alias="phoneNumber"),
@@ -99,7 +96,7 @@ async def update_own_account(
 
 
 @router.delete("/deactivate", status_code=status.HTTP_200_OK)
-async def deactivate_own_account(
+async def deactivate_own_account_api(
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -117,7 +114,7 @@ async def deactivate_own_account(
 
 
 @router.put("/update-password", status_code=status.HTTP_200_OK)
-async def update_password(
+async def update_password_api(
     body: PasswordUpdate,
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
@@ -137,7 +134,7 @@ async def update_password(
 
 
 @router.put("/social-links", status_code=status.HTTP_200_OK)
-async def update_user_social_links(
+async def update_user_social_links_api(
     body: UserSocialLinksUpdateRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -168,7 +165,7 @@ async def check_is_lifetime_status_api(
 
 # Instructor to update banking details
 @router.put("/banking", status_code=status.HTTP_200_OK)
-async def update_instructor_banking_endpoint(
+async def update_instructor_banking_endpoint_api(
     payload: InstructorBankingUpdateRequest,
     current_user: User = Depends(require_role(UserRole.INSTRUCTOR)),
     db: AsyncSession = Depends(get_db),
@@ -186,7 +183,7 @@ async def update_instructor_banking_endpoint(
 
 
 @router.get("/public/by-name/{name_slug}", status_code=status.HTTP_200_OK)
-async def get_instructor_public_profile_by_name(
+async def get_instructor_public_profile_by_name_api(
     name_slug: str,
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[dict]:
@@ -196,4 +193,21 @@ async def get_instructor_public_profile_by_name(
         status=status.HTTP_200_OK,
         message="Instructor public portfolio fetched successfully",
         data=profile_data,
+    )
+
+
+@router.patch("/admin/role", status_code=status.HTTP_200_OK)
+async def admin_update_user_role_api(
+    payload: AdminUpdateUserRoleRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+) -> ApiResponse[UserResponse]:
+    """Admin endpoint to assign or revoke roles (e.g., INSTRUCTOR) for any user."""
+    updated_user = await user_service.admin_update_user_role(
+        db, payload.user_id, payload.role, payload.action
+    )
+    return ApiResponse(
+        status=status.HTTP_200_OK,
+        message="User role updated successfully",
+        data=updated_user,
     )

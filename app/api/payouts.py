@@ -86,7 +86,7 @@ async def admin_pay_specific_instructor_endpoint(
 
 
 @router.get("/admin/monthly-report", status_code=status.HTTP_200_OK)
-async def get_admin_monthly_report(
+async def get_admin_monthly_report_api(
     year: int = Query(..., ge=2026, le=2100, description="Target earnings year"),
     month: int = Query(..., ge=1, le=12, description="Target earnings month (1-12)"),
     db: AsyncSession = Depends(get_db),
