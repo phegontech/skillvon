@@ -18,6 +18,8 @@ from app.models.review import Review
 from app.models.transaction import Transaction
 from app.models.user import PasswordResetCode, User, UserSocialLink
 from app.models.earning import InstructorEarning
+from app.models.instructor_onboarding import InstructorOnboardingApplication
+from app.models.payout import InstructorPayout
 
 __all__ = [
     # Base declarative class
@@ -50,4 +52,6 @@ __all__ = [
     "Notification",
     "NewsletterSubscriber",
     "InstructorEarning",
+    "InstructorOnboardingApplication",
+    "InstructorPayout",
 ]

@@ -1,8 +1,8 @@
-"""first migration
+"""root base migration
 
-Revision ID: 14db28ce1bf0
+Revision ID: c704517affd1
 Revises: 
-Create Date: 2026-10-18 20:15:04.726236
+Create Date: 2026-10-18 20:37:35.533287
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '14db28ce1bf0'
+revision: str = 'c704517affd1'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -112,6 +112,37 @@ def upgrade() -> None:
     op.create_index('idx_courses_status_enrollments', 'courses', ['status', 'total_enrollments'], unique=False)
     op.create_index('idx_courses_status_rating', 'courses', ['status', 'average_rating'], unique=False)
     op.create_index(op.f('ix_courses_instructor_id'), 'courses', ['instructor_id'], unique=False)
+    op.create_table('instructor_onboarding_applications',
+    sa.Column('user_id', sa.Integer(), nullable=False),
+    sa.Column('expertise_domain', sa.String(length=255), nullable=False),
+    sa.Column('experience_summary', sa.Text(), nullable=False),
+    sa.Column('sample_content_link', sa.String(length=500), nullable=True),
+    sa.Column('teaching_motivation', sa.Text(), nullable=False),
+    sa.Column('status', sa.String(length=50), nullable=False),
+    sa.Column('reviewed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index('idx_onboarding_status', 'instructor_onboarding_applications', ['status'], unique=False)
+    op.create_index(op.f('ix_instructor_onboarding_applications_user_id'), 'instructor_onboarding_applications', ['user_id'], unique=True)
+    op.create_table('instructor_payouts',
+    sa.Column('instructor_id', sa.Integer(), nullable=False),
+    sa.Column('year', sa.Integer(), nullable=False),
+    sa.Column('month', sa.Integer(), nullable=False),
+    sa.Column('amount', sa.Numeric(precision=10, scale=2), nullable=False),
+    sa.Column('status', sa.String(length=20), nullable=False),
+    sa.Column('paid_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['instructor_id'], ['users.id'], ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('instructor_id', 'year', 'month', name='uq_instructor_monthly_payout')
+    )
+    op.create_index(op.f('ix_instructor_payouts_instructor_id'), 'instructor_payouts', ['instructor_id'], unique=False)
     op.create_table('notifications',
     sa.Column('user_id', sa.Integer(), nullable=True),
     sa.Column('recipient', sa.String(length=255), nullable=False),
@@ -405,6 +436,11 @@ def downgrade() -> None:
     op.drop_index('idx_notifications_user_unread', table_name='notifications')
     op.drop_index('idx_notifications_recipient_type', table_name='notifications')
     op.drop_table('notifications')
+    op.drop_index(op.f('ix_instructor_payouts_instructor_id'), table_name='instructor_payouts')
+    op.drop_table('instructor_payouts')
+    op.drop_index(op.f('ix_instructor_onboarding_applications_user_id'), table_name='instructor_onboarding_applications')
+    op.drop_index('idx_onboarding_status', table_name='instructor_onboarding_applications')
+    op.drop_table('instructor_onboarding_applications')
     op.drop_index(op.f('ix_courses_instructor_id'), table_name='courses')
     op.drop_index('idx_courses_status_rating', table_name='courses')
     op.drop_index('idx_courses_status_enrollments', table_name='courses')
