@@ -84,6 +84,7 @@ async def initiate_payment(
         "reference": tx_ref,
         "callback_url": settings.PAYSTACK_REDIRECT_URL,
         "currency": currency.value,
+        "channels": ["card", "bank", "ussd", "transfer", "opay", "apple_pay", "google_pay", "bank_transfer", "payattitude"],
         "metadata": {
             "user_id": str(user.id),
             "user_email": user.email,
