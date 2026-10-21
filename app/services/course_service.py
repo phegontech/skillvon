@@ -461,8 +461,7 @@ async def upload_course_cover(
     if course.cover_image_url:
         await delete_file_from_r2_by_url(course.cover_image_url)
 
-    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "jpg"
-    r2_key = f"cover/{uuid.uuid4().hex[:8]}_{file.filename}"
+    r2_key = f"courses/{course.id}/cover/{uuid.uuid4().hex[:4]}_{file.filename}"
     url = await upload_file_to_r2(r2_key, file)
 
     course.cover_image_url = url
