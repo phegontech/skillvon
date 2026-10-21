@@ -84,17 +84,24 @@ async def _process_background_transcode_worker(
     async with transcode_semaphore:
         async with AsyncSessionLocal() as db:
             try:
-                lecture = await db.get(Lecture, lecture_id)
-                if not lecture:
+                # Fix: Use select with selectinload to eagerly load section and course relations
+                result = await db.execute(
+                    select(Lecture)
+                    .options(selectinload(Lecture.section).selectinload(Section.course))
+                    .where(Lecture.id == lecture_id)
+                )
+                lecture = result.scalar_one_or_none()
+                if not lecture or not lecture.section or not lecture.section.course:
                     return
 
+                course_id = lecture.section.course.id
                 content_url: str = ""
                 duration_seconds: float = 0.0
                 resolutions: list[str] = []
                 subtitles_dict: dict[str, str] = {}
 
                 if lecture.content_url:
-                    await delete_lecture_r2_folder(lecture.id)
+                    await delete_lecture_r2_folder(course_id, lecture.id)
 
                 if content_type == ContentType.VIDEO:
                     await progress_store.update(
@@ -130,14 +137,13 @@ async def _process_background_transcode_worker(
                     # 1. Transcode and upload HLS streams
                     master_url, available_resolutions = await transcode_and_upload_hls(
                         input_video_path=temp_file_path,
-                        lecture_id=lecture.id,
+                        custom_prefix=f"courses/{course_id}/lectures/hls/{lecture.id}",
                         total_duration_seconds=duration_seconds,
                         progress_callback=throttled_progress_callback,
                     )
 
                     content_url = master_url
                     resolutions = available_resolutions
-
 
                     # ENABLE TO GENERATE English Subtitle
                     # 2. Generate English-only subtitles
@@ -147,10 +153,10 @@ async def _process_background_transcode_worker(
                     #     "subtitles",
                     #     "Generating English subtitles...",
                     # )
-                    
+
                     # subtitles_dict = await generate_english_subtitles(
                     #     input_video_path=temp_file_path,
-                    #     base_s3_prefix=f"lectures/hls/{lecture.id}",
+                    #     base_s3_prefix=f"courses/{course_id}/lectures/hls/{lecture.id}",
                     # )
 
                 else:

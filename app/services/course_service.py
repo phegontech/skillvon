@@ -43,7 +43,11 @@ from app.services.storage_service import (
 )
 from app.services.upload_progress_store import progress_store
 from app.services.video_transcode_service import transcode_and_upload_hls
-from app.utils.video import format_duration, get_video_duration_seconds, update_course_section_and_lecture_count
+from app.utils.video import (
+    format_duration,
+    get_video_duration_seconds,
+    update_course_section_and_lecture_count,
+)
 
 # Get a logger for this file
 logger = my_logger(__name__)
@@ -707,7 +711,7 @@ async def _process_background_promotional_transcode_worker(
 
             master_url, _ = await transcode_and_upload_hls(
                 input_video_path=temp_file_path,
-                custom_prefix=f"promotional/hls/{course.id}",
+                custom_prefix=f"courses/{course.id}/promotional/hls/",
                 total_duration_seconds=duration_seconds,
                 progress_callback=throttled_promo_progress_callback,
             )

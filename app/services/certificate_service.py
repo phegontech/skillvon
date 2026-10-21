@@ -309,12 +309,11 @@ async def generate_and_save_certificate(
     img_bytes = _convert_pdf_bytes_to_png(pdf_bytes)
 
     # File keys
-    uuid_short = str(uuid.uuid4())[:5]
     base_file_name = (
-        f"certificate_{student.first_name}_{uuid_short}_{course.id}_{student.id}"
+        f"cert_{student.first_name}_{cert_number}"
     )
-    img_key = f"certificates/{base_file_name}.png"
-    pdf_key = f"certificates/{base_file_name}.pdf"
+    img_key = f"certificates/{student.id}/{base_file_name}.png"
+    pdf_key = f"certificates/{student.id}/{base_file_name}.pdf"
 
     img_upload_file = UploadFile(
         filename=f"{base_file_name}.png",
