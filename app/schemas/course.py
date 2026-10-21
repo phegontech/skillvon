@@ -60,6 +60,7 @@ class LectureResponse(CamelBaseModel):
     content_type: ContentType
     content_url: str | None = None
     available_resolutions: list[str] = []
+    subtitles: dict[str, str] = {}
     video_id: str | None = None
     position: int
     is_preview: bool
