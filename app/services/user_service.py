@@ -87,8 +87,10 @@ async def update_own_account(
             base_name, file_ext = file.filename, "jpg"
 
         clean_base_name = re.sub(r"[^\w\-]", "_", base_name)
-        short_uuid = uuid.uuid4().hex[:8]
-        r2_key = f"profile/{short_uuid}_{clean_base_name}.{file_ext.lower()}"
+        short_uuid = uuid.uuid4().hex[:5]
+
+        # Profile image structured under user ID folder
+        r2_key = f"profile/{current_user.id}/{short_uuid}_{clean_base_name}.{file_ext.lower()}"
 
         new_image_url = await upload_file_to_r2(r2_key, file)
         current_user.profile_url = new_image_url
@@ -266,7 +268,6 @@ async def get_instructor_public_profile_by_name(
             for c in courses
         ],
     }
-
 
 
 async def admin_update_user_role(

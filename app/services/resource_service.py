@@ -23,7 +23,6 @@ from app.services.storage_service import (
     upload_file_to_r2,
 )
 
-
 # Get a logger for this file
 logger = my_logger(__name__)
 
@@ -55,6 +54,9 @@ async def upload_lecture_resource(
             "You are not authorized to add resources to this lecture."
         )
 
+    # Extract course ID for the new storage hierarchy
+    course_id = lecture.section.course.id
+
     # 2. Extract base name & extension matching your pattern
     original_filename = file.filename
     if "." in original_filename:
@@ -64,10 +66,10 @@ async def upload_lecture_resource(
         base_name, file_extension = original_filename, ""
 
     clean_base_name = re.sub(r"[^\w\-]", "_", base_name)
-    short_uuid = uuid.uuid4().hex[:8]
+    short_uuid = uuid.uuid4().hex[:5]
 
-    # Reconstruct formatted key path
-    r2_key = f"resources/{short_uuid}_{clean_base_name}"
+    # Reconstruct formatted key path under courses/{course_id}/resources/
+    r2_key = f"courses/{course_id}/resources/{short_uuid}_{clean_base_name}"
     if file_extension:
         r2_key += f".{file_extension}"
 
