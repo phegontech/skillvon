@@ -1,4 +1,4 @@
-# # app/services/content_service.py
+# app/services/content_service.py
 import asyncio
 import os
 import tempfile
@@ -14,14 +14,19 @@ from app.enums.enum import ContentType
 from app.models.course import Lecture, Section
 from app.db.database import AsyncSessionLocal
 from app.services.course_duration_service import update_section_and_course_duration
-from app.services.storage_service import (
-    delete_lecture_r2_folder,
+from app.services.storage_service import delete_lecture_r2_folder
+from app.services.video_transcode_service import (
+    transcode_and_upload_hls,
+    generate_english_subtitles,
 )
-from app.services.video_transcode_service import transcode_and_upload_hls
 from app.services.upload_progress_store import progress_store
 from app.utils.video import get_video_duration_seconds, format_duration
 
 logger = my_logger(__name__)
+
+# --- Concurrency Limiter for 8GB Server ---
+# Limits heavy FFmpeg / Whisper jobs to 2 at a time.
+transcode_semaphore = asyncio.Semaphore(2)
 
 
 async def queue_lecture_video_upload(
@@ -46,7 +51,7 @@ async def queue_lecture_video_upload(
     if lecture.section.course.instructor_id != current_user.id:
         raise UnauthorizedException("Unauthorized")
 
-    # Save uploaded file chunks to a temporary file immediately
+    # Save uploaded file chunks (4MB buffer) to temporary file
     suffix = os.path.splitext(file.filename)[1] if file.filename else ".mp4"
     temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
     temp_file_path = temp_file.name
@@ -55,14 +60,13 @@ async def queue_lecture_video_upload(
     await progress_store.update(lecture_id, 5, "uploading", "Receiving file...")
 
     with open(temp_file_path, "wb") as buffer:
-        while chunk := await file.read(2 * 1024 * 1024):  # 2MB chunks
+        while chunk := await file.read(4 * 1024 * 1024):
             buffer.write(chunk)
 
     await progress_store.update(
         lecture_id, 20, "processing", "File saved, queueing background job..."
     )
 
-    # Hand off heavy lifting to FastAPI BackgroundTasks so HTTP returns 200 OK instantly
     background_tasks.add_task(
         _process_background_transcode_worker,
         lecture_id=lecture_id,
@@ -76,90 +80,112 @@ async def _process_background_transcode_worker(
     temp_file_path: str,
     content_type: ContentType,
 ):
-    """Runs asynchronously in the background, allowing instructors to upload multiple lectures."""
-    async with AsyncSessionLocal() as db:
-        try:
-            lecture = await db.get(Lecture, lecture_id)
-            if not lecture:
-                return
+    """Runs asynchronously in the background, controlled by the concurrency semaphore."""
+    async with transcode_semaphore:
+        async with AsyncSessionLocal() as db:
+            try:
+                lecture = await db.get(Lecture, lecture_id)
+                if not lecture:
+                    return
 
-            content_url: str = ""
-            duration_seconds: float = 0.0
-            resolutions: list[str] = []
+                content_url: str = ""
+                duration_seconds: float = 0.0
+                resolutions: list[str] = []
+                subtitles_dict: dict[str, str] = {}
 
-            if lecture.content_url:
-                await delete_lecture_r2_folder(lecture.id)
+                if lecture.content_url:
+                    await delete_lecture_r2_folder(lecture.id)
 
-            if content_type == ContentType.VIDEO:
+                if content_type == ContentType.VIDEO:
+                    await progress_store.update(
+                        lecture_id,
+                        30,
+                        "processing",
+                        "Extracting video duration metadata...",
+                    )
+                    duration_seconds = (
+                        await asyncio.to_thread(
+                            get_video_duration_seconds, temp_file_path
+                        )
+                        or 0.0
+                    )
+
+                    last_sent_pct = -1
+
+                    async def throttled_progress_callback(pct: int, msg: str):
+                        nonlocal last_sent_pct
+                        if pct > last_sent_pct:
+                            last_sent_pct = pct
+                            await progress_store.update(
+                                lecture_id, pct, "transcoding", msg
+                            )
+
+                    await progress_store.update(
+                        lecture_id,
+                        40,
+                        "transcoding",
+                        "Starting adaptive transcoding...",
+                    )
+
+                    # 1. Transcode and upload HLS streams
+                    master_url, available_resolutions = await transcode_and_upload_hls(
+                        input_video_path=temp_file_path,
+                        lecture_id=lecture.id,
+                        total_duration_seconds=duration_seconds,
+                        progress_callback=throttled_progress_callback,
+                    )
+
+                    content_url = master_url
+                    resolutions = available_resolutions
+
+
+                    # ENABLE TO GENERATE English Subtitle
+                    # 2. Generate English-only subtitles
+                    # await progress_store.update(
+                    #     lecture_id,
+                    #     90,
+                    #     "subtitles",
+                    #     "Generating English subtitles...",
+                    # )
+                    
+                    # subtitles_dict = await generate_english_subtitles(
+                    #     input_video_path=temp_file_path,
+                    #     base_s3_prefix=f"lectures/hls/{lecture.id}",
+                    # )
+
+                else:
+                    await progress_store.update(
+                        lecture_id, 50, "uploading", "Uploading resource..."
+                    )
+                    with open(temp_file_path, "rb") as f:
+                        pass
+
                 await progress_store.update(
-                    lecture_id,
-                    30,
-                    "processing",
-                    "Extracting video duration metadata...",
-                )
-                duration_seconds = (
-                    await asyncio.to_thread(get_video_duration_seconds, temp_file_path)
-                    or 0.0
+                    lecture_id, 95, "saving", "Updating database records..."
                 )
 
-                last_sent_pct = -1
+                lecture.content_url = content_url
+                lecture.content_type = content_type
+                lecture.available_resolutions = resolutions
+                lecture.subtitles = subtitles_dict
 
-                async def throttled_progress_callback(pct: int, msg: str):
-                    nonlocal last_sent_pct
-                    # Rate-limit updates to prevent state flooding (only update if progress increases)
-                    if pct > last_sent_pct:
-                        last_sent_pct = pct
-                        await progress_store.update(lecture_id, pct, "transcoding", msg)
+                if duration_seconds > 0:
+                    lecture.duration_seconds = int(duration_seconds)
+                    lecture.duration_string = format_duration(duration_seconds)
+
+                await db.commit()
+                await db.refresh(lecture)
+
+                if content_type == ContentType.VIDEO and lecture.section_id:
+                    await update_section_and_course_duration(db, lecture.section_id)
 
                 await progress_store.update(
-                    lecture_id,
-                    40,
-                    "transcoding",
-                    "Starting HLS adaptive transcoding...",
+                    lecture_id, 100, "completed", "Upload and processing complete!"
                 )
 
-                # Receives both master URL and dynamic resolutions list (e.g. ['1080p', '720p'])
-                master_url, available_resolutions = await transcode_and_upload_hls(
-                    input_video_path=temp_file_path,
-                    lecture_id=lecture.id,
-                    total_duration_seconds=duration_seconds,
-                    progress_callback=throttled_progress_callback,
-                )
-
-                content_url = master_url
-                resolutions = available_resolutions
-            else:
-                await progress_store.update(
-                    lecture_id, 50, "uploading", "Uploading resource to R2..."
-                )
-                with open(temp_file_path, "rb") as f:
-                    pass
-
-            await progress_store.update(
-                lecture_id, 90, "saving", "Updating database records..."
-            )
-
-            lecture.content_url = content_url
-            lecture.content_type = content_type
-            lecture.available_resolutions = resolutions
-
-            if duration_seconds > 0:
-                lecture.duration_seconds = int(duration_seconds)
-                lecture.duration_string = format_duration(duration_seconds)
-
-            await db.commit()
-            await db.refresh(lecture)
-
-            if content_type == ContentType.VIDEO and lecture.section_id:
-                await update_section_and_course_duration(db, lecture.section_id)
-
-            await progress_store.update(
-                lecture_id, 100, "completed", "Upload and processing complete!"
-            )
-
-        except Exception as e:
-            logger.error(f"Background upload failed for lecture {lecture_id}: {e}")
-            await progress_store.update(lecture_id, 0, "error", str(e))
-        finally:
-            if os.path.exists(temp_file_path):
-                os.remove(temp_file_path)
+            except Exception as e:
+                logger.error(f"Background upload failed for lecture {lecture_id}: {e}")
+                await progress_store.update(lecture_id, 0, "error", str(e))
+            finally:
+                if os.path.exists(temp_file_path):
+                    os.remove(temp_file_path)

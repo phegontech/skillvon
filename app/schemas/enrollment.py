@@ -65,10 +65,9 @@ class EnrollmentResponse(CamelBaseModel):
     def is_accessible(self) -> bool:
         """
         Determines active access to the course content:
-        - True if directly PURCHASED (Lifetime Access)
-        - True if enrolled via SUBSCRIPTION AND the subscription is active
-        - False if enrolled via SUBSCRIPTION but the subscription has expired
+        - True if directly PURCHASED, LIFETIME, or FREE
+        - True if enrollment status is ACTIVE
         """
         if self.enrollment_type == EnrollmentType.PURCHASED:
             return True
-        return self.has_active_subscription
+        return self.enrollment_status == EnrollmentStatus.ACTIVE

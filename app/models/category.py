@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import ForeignKey, String, inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.enums.enum import CourseStatus
 from app.models.base import Base
 
 if TYPE_CHECKING:
@@ -43,10 +44,10 @@ class Category(Base):
         back_populates="categories",
         passive_deletes=True,
     )
-    
+
     @property
     def total_courses(self) -> int:
-        """Returns length of loaded courses, safe against unloaded relationships."""
+        """Returns length of loaded courses that are LIVE, safe against unloaded relationships."""
         if "courses" in inspect(self).unloaded:
             return 0
-        return len(self.courses)
+        return sum(1 for course in self.courses if course.status == CourseStatus.LIVE)

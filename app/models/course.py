@@ -207,6 +207,10 @@ class Lecture(Base):
     available_resolutions: Mapped[list[str] | None] = mapped_column(
         JSON, nullable=True, server_default=text("'[]'")
     )
+    # Add subtitles column to store language mappings like {"en": "...", "es": "...", "de": "..."}
+    subtitles: Mapped[dict[str, str] | None] = mapped_column(
+        JSON, nullable=True, server_default=text("'{}'")
+    )
 
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     is_preview: Mapped[bool] = mapped_column(
