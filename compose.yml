@@ -82,6 +82,28 @@ services:
       - proxy-net
       - backend-net
 
+  # ---------------------------------------------------------------------------
+  # App 3: Utils Service (Backups & Contact Form)
+  # ---------------------------------------------------------------------------
+  utils:
+    build:
+      context: ../utils
+      dockerfile: Dockerfile
+    image: utils:latest
+    pull_policy: build
+    container_name: utils
+    restart: unless-stopped
+    env_file:
+      - ./envs/.env.utils
+    ports:
+      - "8083:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - proxy-net
+      - backend-net
+
 volumes:
   phegon_db_data:
 
