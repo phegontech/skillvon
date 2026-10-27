@@ -13,6 +13,8 @@ class CartItemResponse(CamelBaseModel):
     title: str
     slug: str
     price: Decimal = Field(default=Decimal("0.00"))
+    promo_price: Decimal = Field(default=Decimal("0.00"))
+    is_promo_active: bool = False
     cover_image_url: str | None = None
     is_free: bool = False
 

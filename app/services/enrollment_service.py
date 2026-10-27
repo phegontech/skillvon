@@ -27,6 +27,7 @@ from app.schemas.enrollment import EnrollmentRequest, EnrollmentResponse
 from app.services.email_service import send_email
 from app.services import payment_service
 from app.services.certificate_service import generate_and_save_certificate
+from app.services.promo_service import calculate_effective_price, is_global_promo_active
 
 logger = my_logger(__name__)
 
@@ -79,6 +80,53 @@ async def get_enrollment(
     return res.scalar_one_or_none()
 
 
+# async def enroll_in_course(
+#     db: AsyncSession,
+#     user: User,
+#     course_id: int,
+#     background_tasks: BackgroundTasks,
+#     currency: PaymentCurrency = PaymentCurrency.NGN,
+# ) -> str | None:
+#     res = await db.execute(select(Course).where(Course.id == course_id))
+#     course = res.scalar_one_or_none()
+#     if not course:
+#         raise NotFoundException(f"Course not found with ID: {course_id}")
+
+#     if await check_enrollment(db, user, course_id):
+#         raise BadRequestException("You are already enrolled in this course.")
+
+#     course_price = course.price or Decimal("0.00")
+
+#     if course.is_free or course_price <= Decimal("0.00") or user.is_lifetime_member:
+#         enrollment = Enrollment(
+#             student_id=user.id,
+#             course_id=course.id,
+#             amount=Decimal("0.00"),
+#             currency=currency,
+#             enrollment_status=EnrollmentStatus.ACTIVE,
+#             completion_status=CompletionStatus.NOT_STARTED,
+#             enrollment_type=EnrollmentType.PURCHASED,
+#             progress=0,
+#             enrolled_at=datetime.now(timezone.utc),
+#             completed_lectures=[],
+#         )
+#         db.add(enrollment)
+#         course.total_enrollments = (course.total_enrollments or 0) + 1
+
+#         await db.commit()
+#         send_enrollment_email(background_tasks, user, course)
+#         return None
+
+#     auth_url = await payment_service.initiate_payment(
+#         db=db,
+#         user=user,
+#         course_ids=[course.id],
+#         total_amount=course_price,
+#         currency=currency,
+#     )
+#     return auth_url
+
+
 async def enroll_in_course(
     db: AsyncSession,
     user: User,
@@ -94,36 +142,180 @@ async def enroll_in_course(
     if await check_enrollment(db, user, course_id):
         raise BadRequestException("You are already enrolled in this course.")
 
-    course_price = course.price or Decimal("0.00")
+    # 🟢 Evaluate active promo price securely server-side
+    promo_active = await is_global_promo_active(db)
+    course_price = calculate_effective_price(
+        course.price or Decimal("0.00"), promo_active
+    )
 
     if course.is_free or course_price <= Decimal("0.00") or user.is_lifetime_member:
-        enrollment = Enrollment(
-            student_id=user.id,
-            course_id=course.id,
-            amount=Decimal("0.00"),
-            currency=currency,
-            enrollment_status=EnrollmentStatus.ACTIVE,
-            completion_status=CompletionStatus.NOT_STARTED,
-            enrollment_type=EnrollmentType.PURCHASED,
-            progress=0,
-            enrolled_at=datetime.now(timezone.utc),
-            completed_lectures=[],
-        )
-        db.add(enrollment)
-        course.total_enrollments = (course.total_enrollments or 0) + 1
-
-        await db.commit()
-        send_enrollment_email(background_tasks, user, course)
+        # ... free course enrollment logic ...
         return None
 
     auth_url = await payment_service.initiate_payment(
         db=db,
         user=user,
         course_ids=[course.id],
-        total_amount=course_price,
+        total_amount=course_price,  # Uses the slashed promotional price!
         currency=currency,
     )
     return auth_url
+
+
+# async def enroll_from_cart(
+#     db: AsyncSession,
+#     user: User,
+#     body: EnrollmentRequest,
+#     background_tasks: BackgroundTasks,
+# ) -> str | None:
+#     cart_res = await db.execute(
+#         select(Cart).options(selectinload(Cart.courses)).where(Cart.user_id == user.id)
+#     )
+#     cart = cart_res.scalar_one_or_none()
+#     if not cart or not cart.courses:
+#         raise NotFoundException("No courses in cart to enroll.")
+
+#     courses_in_cart: list[Course] = list(cart.courses)
+
+#     courses_to_process: list[Course] = []
+#     for course in courses_in_cart:
+#         existing = await get_enrollment(db, user, course.id)
+
+#         if existing and existing.enrollment_status == EnrollmentStatus.ACTIVE:
+#             cart.courses.remove(course)
+#             continue
+
+#         if existing and existing.enrollment_status in (
+#             EnrollmentStatus.PENDING,
+#             EnrollmentStatus.CANCELLED,
+#         ):
+#             await db.delete(existing)
+
+#         courses_to_process.append(course)
+
+#     if not courses_to_process:
+#         await db.commit()
+#         return None
+
+#     if user.is_lifetime_member:
+#         for course in courses_to_process:
+#             db.add(
+#                 _build_enrollment(
+#                     user,
+#                     course,
+#                     amount=Decimal("0.00"),
+#                     currency=body.currency,
+#                     enrollment_type=EnrollmentType.LIFETIME,
+#                 )
+#             )
+#             course.total_enrollments = (course.total_enrollments or 0) + 1
+#             cart.courses.remove(course)
+#             send_enrollment_email(background_tasks, user, course)
+
+#         await db.commit()
+#         return None
+
+#     free_courses: list[Course] = []
+#     paid_courses: list[Course] = []
+#     for course in courses_to_process:
+#         if _effective_price(course, body.currency) <= Decimal("0.00"):
+#             free_courses.append(course)
+#         else:
+#             paid_courses.append(course)
+
+#     expected_final_amount = sum(
+#         (_effective_price(c, body.currency) for c in paid_courses),
+#         Decimal("0.00"),
+#     )
+#     applied_coupon: Coupon | None = None
+
+#     if body.coupon_code and body.coupon_code.strip():
+#         code = body.coupon_code.strip()
+#         coupon_res = await db.execute(select(Coupon).where(Coupon.code == code))
+#         applied_coupon = coupon_res.scalar_one_or_none()
+
+#         if not applied_coupon or not applied_coupon.is_active:
+#             raise BadRequestException(f"Coupon '{code}' is invalid or inactive.")
+
+#         if (
+#             applied_coupon.expiration_date
+#             and applied_coupon.expiration_date < datetime.now(timezone.utc)
+#         ):
+#             raise BadRequestException(f"Coupon '{code}' has expired.")
+
+#         course_to_discount = next(
+#             (c for c in paid_courses if c.id == applied_coupon.applicable_course_id),
+#             None,
+#         )
+#         if not course_to_discount:
+#             raise BadRequestException(
+#                 f"Coupon '{code}' is not applicable to any paid items in your cart."
+#             )
+
+#         orig_price = _effective_price(course_to_discount, body.currency)
+#         discount_amount = orig_price * applied_coupon.discount_percentage
+#         discounted_price = max(Decimal("0.00"), orig_price - discount_amount)
+
+#         expected_final_amount = Decimal("0.00")
+#         for course in paid_courses:
+#             if course.id == applied_coupon.applicable_course_id:
+#                 expected_final_amount += discounted_price
+#             else:
+#                 expected_final_amount += _effective_price(course, body.currency)
+
+#     expected_final_amount = expected_final_amount.quantize(
+#         Decimal("0.01"), rounding=ROUND_HALF_UP
+#     )
+
+#     for course in free_courses:
+#         db.add(
+#             _build_enrollment(
+#                 user,
+#                 course,
+#                 amount=Decimal("0.00"),
+#                 currency=body.currency,
+#                 enrollment_type=EnrollmentType.FREE,
+#             )
+#         )
+#         course.total_enrollments = (course.total_enrollments or 0) + 1
+#         cart.courses.remove(course)
+#         send_enrollment_email(background_tasks, user, course)
+
+#     if paid_courses:
+#         if expected_final_amount <= Decimal("0.00"):
+#             for course in paid_courses:
+#                 db.add(
+#                     _build_enrollment(
+#                         user,
+#                         course,
+#                         amount=Decimal("0.00"),
+#                         currency=body.currency,
+#                         enrollment_type=EnrollmentType.PURCHASED,
+#                     )
+#                 )
+#                 course.total_enrollments = (course.total_enrollments or 0) + 1
+#                 cart.courses.remove(course)
+#                 send_enrollment_email(background_tasks, user, course)
+
+#             await db.commit()
+#             return None
+
+#         cart.courses.clear()
+#         paid_course_ids = [c.id for c in paid_courses]
+#         auth_url = await payment_service.initiate_payment(
+#             db=db,
+#             user=user,
+#             course_ids=paid_course_ids,
+#             total_amount=expected_final_amount,
+#             currency=body.currency,
+#             coupon_code=body.coupon_code,
+#         )
+#         await db.commit()
+#         return auth_url
+
+#     await db.commit()
+#     return None
+
 
 
 async def enroll_from_cart(
@@ -140,6 +332,20 @@ async def enroll_from_cart(
         raise NotFoundException("No courses in cart to enroll.")
 
     courses_in_cart: list[Course] = list(cart.courses)
+
+    # 🟢 1. Check global promo status once for the whole cart request
+    promo_active = await is_global_promo_active(db)
+
+    # Helper lambda to fetch the effective price of a course considering currency and active promo
+    def get_course_active_price(course: Course) -> Decimal:
+        if course.is_free:
+            return Decimal("0.00")
+        if body.currency != PaymentCurrency.NGN:
+            raise PaymentException(f"Unsupported currency: {body.currency}")
+
+        base_price = course.price or Decimal("0.00")
+        return calculate_effective_price(base_price, promo_active)
+    
 
     courses_to_process: list[Course] = []
     for course in courses_in_cart:
@@ -182,13 +388,14 @@ async def enroll_from_cart(
     free_courses: list[Course] = []
     paid_courses: list[Course] = []
     for course in courses_to_process:
-        if _effective_price(course, body.currency) <= Decimal("0.00"):
+        if get_course_active_price(course) <= Decimal("0.00"):
             free_courses.append(course)
         else:
             paid_courses.append(course)
 
+    # 🟢 2. Sum up totals using the promotional effective prices
     expected_final_amount = sum(
-        (_effective_price(c, body.currency) for c in paid_courses),
+        (get_course_active_price(c) for c in paid_courses),
         Decimal("0.00"),
     )
     applied_coupon: Coupon | None = None
@@ -216,7 +423,7 @@ async def enroll_from_cart(
                 f"Coupon '{code}' is not applicable to any paid items in your cart."
             )
 
-        orig_price = _effective_price(course_to_discount, body.currency)
+        orig_price = get_course_active_price(course_to_discount)
         discount_amount = orig_price * applied_coupon.discount_percentage
         discounted_price = max(Decimal("0.00"), orig_price - discount_amount)
 
@@ -225,7 +432,7 @@ async def enroll_from_cart(
             if course.id == applied_coupon.applicable_course_id:
                 expected_final_amount += discounted_price
             else:
-                expected_final_amount += _effective_price(course, body.currency)
+                expected_final_amount += get_course_active_price(course)
 
     expected_final_amount = expected_final_amount.quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP

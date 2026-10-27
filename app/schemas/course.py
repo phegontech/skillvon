@@ -78,7 +78,9 @@ class CourseBase(CamelBaseModel):
     subtitle: str | None = None
     description: str | None = None
     cover_image_url: str | None = None
-    price: Decimal = Decimal("0.00")
+    price: Decimal = Decimal("0.00")          # Original / Current base price
+    promo_price: Decimal = Decimal("0.00")    # Slashed promotional price
+    is_promo_active: bool = False             # Flag indicating if promo is live
     is_free: bool = False
 
 
@@ -193,3 +195,8 @@ class CouponResponse(CamelBaseModel):
     is_active: bool
     expiration_date: datetime | None = None
     applicable_course_id: int
+
+
+# PROMO
+class PromoToggleSchema(CamelBaseModel):
+    is_active: bool

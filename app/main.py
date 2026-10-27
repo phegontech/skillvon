@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from app.core.logging import my_logger
 from app.core.config import settings
+from app.cron.scheduler import init_scheduler, scheduler
 from app.db.database import engine
 from app.api.router import api_router
 from app.exceptions.base import ApiException
@@ -31,17 +32,31 @@ async def lifespan(_app: FastAPI):
         logger.error(f"❌ Application failed to initialize: {e}")
         raise e
 
+    # 2. 🟢 Start the background promo & cron scheduler
+    try:
+        init_scheduler()
+    except Exception as e:
+        logger.error(f"❌ Failed to start background scheduler: {e}")
+
     yield
 
     # --- SHUTDOWN ---
-    # 1. Close GeoIP Reader
+    # 1. 🟢 Gracefully shut down the scheduler
+    try:
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
+            logger.info(" ✅ Background scheduler shut down safely.")
+    except Exception as e:
+        logger.error(f"❌ Error shutting down scheduler: {e}")
+
+    # 2. Close GeoIP Reader
     try:
         location_service.close_geoip_reader()
         logger.info(" ✅ GeoIP reader closed safely.")
     except Exception as e:
         logger.error(f"❌ Error closing GeoIP reader: {e}")
 
-    # 2. Close Database Connection Pool (ALWAYS runs last)
+    # 3. Close Database Connection Pool (ALWAYS runs last)
     logger.warning(" ⚠️ Closing database connection pool...")
     try:
         await engine.dispose()
