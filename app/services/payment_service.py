@@ -435,7 +435,7 @@ async def _send_enrollment_success_email(student: User, course: Course) -> None:
     template_vars = {
         "studentName": student.first_name,
         "courseTitle": course.title,
-        "courseUrl": f"{settings.FRONTEND_URL}/courses/{course.id}",
+        "courseUrl": f"{settings.FRONTEND_URL}/courses/{course.slug}",
     }
 
     await send_email(

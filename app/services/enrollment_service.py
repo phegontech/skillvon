@@ -542,7 +542,7 @@ def send_enrollment_email(
         template_variables={
             "studentName": f"{user.first_name}".strip(),
             "courseTitle": course.title,
-            "courseUrl": f"{settings.FRONTEND_URL}/courses/{course.id}",
+            "courseUrl": f"{settings.FRONTEND_URL}/courses/{course.slug}",
         },
     )
 
