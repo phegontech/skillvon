@@ -11,7 +11,7 @@ from app.models.cart import Cart
 from app.models.course import Course
 from app.schemas.cart import CartItemResponse, CartResponse
 from app.models.enrollment import Enrollment
-
+from app.services.promo_service import calculate_effective_price, is_global_promo_active
 
 logger = my_logger(__name__)
 
@@ -74,33 +74,75 @@ async def remove_course_from_cart(
         await db.commit()
 
 
+# async def get_shopping_cart(db: AsyncSession, current_user: User) -> CartResponse:
+#     cart = await _get_or_create_user_cart(db, current_user.id)
+
+#     # Map items and calculate total amount
+#     cart_items = [
+#         CartItemResponse(
+#             id=course.id,
+#             title=course.title,
+#             slug=course.slug,
+#             price=course.price,
+#             cover_image_url=course.cover_image_url,
+#             is_free=course.is_free
+#         )
+#         for course in cart.courses
+#     ]
+
+
+#     total_amount = (
+#         sum(item.price for item in cart_items) if cart_items else Decimal("0.00")
+#     )
+
+#     return CartResponse(
+#         id=cart.id,
+#         user_id=cart.user_id,
+#         courses=cart_items,
+#         total_amount=total_amount,
+#         updated_at=cart.updated_at
+#     )
+
+
 async def get_shopping_cart(db: AsyncSession, current_user: User) -> CartResponse:
     cart = await _get_or_create_user_cart(db, current_user.id)
 
-    # Map items and calculate total amount
-    cart_items = [
-        CartItemResponse(
-            id=course.id,
-            title=course.title,
-            slug=course.slug,
-            price=course.price,
-            cover_image_url=course.cover_image_url,
-            is_free=course.is_free
+    # 🟢 Fetch global promo status
+    promo_active = await is_global_promo_active(db)
+
+    cart_items = []
+    total_amount = Decimal("0.00")
+
+    for course in cart.courses:
+        base_price = course.price or Decimal("0.00")
+        promo_price = calculate_effective_price(base_price, promo_active)
+
+        # Use promo price if active, otherwise base price
+        effective_item_price = promo_price if promo_active else base_price
+        if course.is_free:
+            effective_item_price = Decimal("0.00")
+
+        total_amount += effective_item_price
+
+        cart_items.append(
+            CartItemResponse(
+                id=course.id,
+                title=course.title,
+                slug=course.slug,
+                price=base_price,  # Original price
+                promo_price=promo_price,  # Slashed promo price
+                is_promo_active=promo_active,  # Promo flag
+                cover_image_url=course.cover_image_url,
+                is_free=course.is_free,
+            )
         )
-        for course in cart.courses
-    ]
-
-
-    total_amount = (
-        sum(item.price for item in cart_items) if cart_items else Decimal("0.00")
-    )
 
     return CartResponse(
         id=cart.id,
         user_id=cart.user_id,
         courses=cart_items,
-        total_amount=total_amount,
-        updated_at=cart.updated_at
+        total_amount=total_amount.quantize(Decimal("0.01")),
+        updated_at=cart.updated_at,
     )
 
 

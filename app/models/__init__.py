@@ -20,6 +20,7 @@ from app.models.user import PasswordResetCode, User, UserSocialLink
 from app.models.earning import InstructorEarning
 from app.models.instructor_onboarding import InstructorOnboardingApplication
 from app.models.payout import InstructorPayout
+from app.models.setting import AppSetting
 
 __all__ = [
     # Base declarative class
@@ -54,4 +55,5 @@ __all__ = [
     "InstructorEarning",
     "InstructorOnboardingApplication",
     "InstructorPayout",
+    "AppSetting",
 ]
