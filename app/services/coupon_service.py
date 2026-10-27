@@ -10,6 +10,7 @@ from app.exceptions.base import (
     NotFoundException,
     UnauthorizedException,
 )
+from app.core.config import settings
 from app.models.user import User
 from app.enums.enum import PaymentCurrency, UserRole
 from app.models.course import Coupon, Course
@@ -19,6 +20,7 @@ from app.schemas.coupon import (
     CouponValidationRequest,
     CouponValidationResponse,
 )
+from app.services.promo_service import calculate_effective_price, is_global_promo_active
 
 # Get a logger for this file
 logger = my_logger(__name__)
@@ -71,6 +73,10 @@ async def create_coupon(
             "Failed to generate a unique coupon code. Please try again."
         )
 
+    # 🟢 Generate the target promotion URL with a fallback to https://skillvon.com if empty or null
+    frontend_base_url = (settings.FRONTEND_URL or "https://skillvon.com").rstrip("/")
+    promotion_url = f"{frontend_base_url}/courses/{course.slug}?coupon={code}"
+
     # 6. Create and Commit Coupon
     coupon = Coupon(
         code=code,
@@ -78,6 +84,7 @@ async def create_coupon(
         is_active=dto.is_active,
         expiration_date=dto.expiration_date,
         applicable_course_id=dto.applicable_course_id,
+        promotion_url=promotion_url,
     )
     db.add(coupon)
     await db.commit()
@@ -222,18 +229,27 @@ async def validate_and_calculate_discount(
     if not target:
         raise BadRequestException("Coupon is not applicable to any course in cart.")
 
-    original_price = (
-        target.price if body.currency == PaymentCurrency.NGN else target.price
-    )
-    discount = original_price * coupon.discount_percentage
-    discounted_price = max(Decimal("0.00"), original_price - discount)
+    # 🟢 Check global promo status and calculate effective prices
+    promo_active = await is_global_promo_active(db)
 
+    effective_prices = {}
+    for c in paid_courses:
+        base_price = c.price or Decimal("0.00")
+        promo_price = calculate_effective_price(base_price, promo_active)
+        effective_prices[c.id] = promo_price if promo_active else base_price
+
+    # Use effective price of the target course for discount calculation
+    target_effective_price = effective_prices[target.id]
+    discount = target_effective_price * coupon.discount_percentage
+    discounted_target_price = max(Decimal("0.00"), target_effective_price - discount)
+
+    # Sum up total amount using effective prices for all cart items
     total_amount = Decimal("0.00")
     for c in paid_courses:
         if c.id == target.id:
-            total_amount += discounted_price
+            total_amount += discounted_target_price
         else:
-            total_amount += c.price if body.currency == PaymentCurrency.NGN else c.price
+            total_amount += effective_prices[c.id]
 
     return CouponValidationResponse(
         discounted_amount=total_amount.quantize(
