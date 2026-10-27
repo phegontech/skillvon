@@ -297,6 +297,7 @@ class Coupon(Base):
         nullable=False,
         index=True,
     )
+    promotion_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     applicable_course: Mapped["Course"] = relationship(back_populates="coupons")
 
