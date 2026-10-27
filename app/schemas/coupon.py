@@ -14,6 +14,7 @@ class CouponDTO(CamelBaseModel):
     is_active: bool = True
     expiration_date: datetime | None = None
     applicable_course_id: int
+    promotion_url: str | None = None
 
 class ToggleCouponStatusDTO(CamelBaseModel):
     id: int
