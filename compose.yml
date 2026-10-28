@@ -8,12 +8,28 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d
+      - certbot_certs:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
     depends_on:
       - leadx
       - skillvon
       - utils
+    networks:
+      - proxy-net
+
+  # ---------------------------------------------------------------------------
+  # Certbot (SSL Auto-Generator & Background Renewer)
+  # ---------------------------------------------------------------------------
+  certbot:
+    image: certbot/certbot
+    container_name: certbot
+    volumes:
+      - certbot_certs:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12d & wait $${!}; done;'"
     networks:
       - proxy-net
 
@@ -107,6 +123,8 @@ services:
 
 volumes:
   phegon_db_data:
+  certbot_certs:
+  certbot_webroot:
 
 networks:
   proxy-net:
