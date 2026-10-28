@@ -2,6 +2,7 @@
 import asyncio
 import os
 import tempfile
+import aiofiles
 from fastapi import BackgroundTasks, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,52 @@ logger = my_logger(__name__)
 # --- Concurrency Limiter for 8GB Server ---
 # Limits heavy FFmpeg / Whisper jobs to 2 at a time.
 transcode_semaphore = asyncio.Semaphore(2)
+
+
+# async def queue_lecture_video_upload(
+#     db: AsyncSession,
+#     current_user: User,
+#     lecture_id: int,
+#     file: UploadFile,
+#     background_tasks: BackgroundTasks,
+#     content_type: ContentType,
+# ):
+#     """Validates authorization, buffers the file locally, and fires a background transcoding task."""
+#     result = await db.execute(
+#         select(Lecture)
+#         .options(selectinload(Lecture.section).selectinload(Section.course))
+#         .where(Lecture.id == lecture_id)
+#     )
+#     lecture = result.scalar_one_or_none()
+
+#     if not lecture or not lecture.section or not lecture.section.course:
+#         raise NotFoundException("Lecture not found")
+
+#     if lecture.section.course.instructor_id != current_user.id:
+#         raise UnauthorizedException("Unauthorized")
+
+#     # Save uploaded file chunks (4MB buffer) to temporary file
+#     suffix = os.path.splitext(file.filename)[1] if file.filename else ".mp4"
+#     temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+#     temp_file_path = temp_file.name
+#     temp_file.close()
+
+#     await progress_store.update(lecture_id, 5, "uploading", "Receiving file...")
+
+#     with open(temp_file_path, "wb") as buffer:
+#         while chunk := await file.read(4 * 1024 * 1024):
+#             buffer.write(chunk)
+
+#     await progress_store.update(
+#         lecture_id, 20, "processing", "File saved, queueing background job..."
+#     )
+
+#     background_tasks.add_task(
+#         _process_background_transcode_worker,
+#         lecture_id=lecture_id,
+#         temp_file_path=temp_file_path,
+#         content_type=content_type,
+#     )
 
 
 async def queue_lecture_video_upload(
@@ -59,9 +106,10 @@ async def queue_lecture_video_upload(
 
     await progress_store.update(lecture_id, 5, "uploading", "Receiving file...")
 
-    with open(temp_file_path, "wb") as buffer:
+    # FIX: Use async with aiofiles.open to stream chunks without blocking the event loop
+    async with aiofiles.open(temp_file_path, "wb") as buffer:
         while chunk := await file.read(4 * 1024 * 1024):
-            buffer.write(chunk)
+            await buffer.write(chunk)
 
     await progress_store.update(
         lecture_id, 20, "processing", "File saved, queueing background job..."
