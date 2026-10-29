@@ -4,10 +4,11 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from app.core.logging import my_logger
-from app.exceptions.base import NotFoundException, UnauthorizedException
+from app.exceptions.base import BadRequestException, NotFoundException, UnauthorizedException
 from app.models.user import User
-from app.models.course import Course, Section
+from app.models.course import Course, Lecture, Section
 from app.schemas.course import SectionCreate, SectionResponse, SectionUpdate
+from app.services.storage_service import delete_file_from_r2_by_url, delete_lecture_r2_folder
 from app.utils.video import update_course_section_and_lecture_count
 
 # Get a logger for this file
@@ -103,11 +104,37 @@ async def update_section(
     return SectionResponse.model_validate(section)
 
 
+# async def delete_section(db: AsyncSession, current_user: User, section_id: int) -> None:
+#     stmt = (
+#         select(Section)
+#         .where(Section.id == section_id)
+#         .options(joinedload(Section.course))
+#     )
+#     result = await db.execute(stmt)
+#     section = result.scalar_one_or_none()
+
+#     if not section:
+#         raise NotFoundException(f"Section not found with id: {section_id}")
+
+#     if section.course.instructor_id != current_user.id:
+#         raise UnauthorizedException("You are not authorized to delete this section.")
+
+#     await db.delete(section)
+
+#     # Recalculate both section & lecture counts
+#     await update_course_section_and_lecture_count(db, section.course.id)
+#     await db.commit()
+
+
+
 async def delete_section(db: AsyncSession, current_user: User, section_id: int) -> None:
     stmt = (
         select(Section)
+        .options(
+            joinedload(Section.course),
+            selectinload(Section.lectures).selectinload(Lecture.resources)
+        )
         .where(Section.id == section_id)
-        .options(joinedload(Section.course))
     )
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
@@ -118,10 +145,39 @@ async def delete_section(db: AsyncSession, current_user: User, section_id: int) 
     if section.course.instructor_id != current_user.id:
         raise UnauthorizedException("You are not authorized to delete this section.")
 
+    course_id = section.course.id
+
+    # 1. Check if any lecture in this section is shared with other courses (clone dependency)
+    if section.lectures:
+        for lecture in section.lectures:
+            if lecture.content_url:
+                usage_check = await db.execute(
+                    select(func.count(Lecture.id)).where(Lecture.content_url == lecture.content_url)
+                )
+                total_sharing = usage_check.scalar_one()
+                if total_sharing > 1:
+                    raise BadRequestException(
+                        "Cannot delete section because its lecture videos are shared with other courses (clone dependency)."
+                    )
+
+    # 2. Clean up all lectures and resources in this section from R2
+    if section.lectures:
+        for lecture in section.lectures:
+            # Delete lecture resources from R2
+            if lecture.resources:
+                for resource in lecture.resources:
+                    if resource.file_url:
+                        await delete_file_from_r2_by_url(resource.file_url)
+
+            # Delete lecture HLS folder from R2 (safe since total_sharing <= 1)
+            if lecture.content_url:
+                await delete_lecture_r2_folder(course_id, lecture.id)
+
+    # 3. Delete the section from database
     await db.delete(section)
 
-    # Recalculate both section & lecture counts
-    await update_course_section_and_lecture_count(db, section.course.id)
+    # 4. Recalculate both section & lecture counts and commit
+    await update_course_section_and_lecture_count(db, course_id)
     await db.commit()
 
 
