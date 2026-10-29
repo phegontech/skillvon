@@ -96,6 +96,7 @@ class CourseSummaryResponse(CourseBase):
     promotional_video_url: str | None = None
     is_bestseller: bool
     is_cloned: bool
+    instructor_name: str | None = None
     status: CourseStatus
     created_at: datetime
     updated_at: datetime
@@ -103,16 +104,31 @@ class CourseSummaryResponse(CourseBase):
     @model_validator(mode="before")
     @classmethod
     def extract_instructor_name(cls, data: Any) -> Any:
-        """Extracts instructor_name from ORM model or dict before validation."""
-        if hasattr(data, "instructor") and data.instructor:
-            first = getattr(data.instructor, "first_name", "") or ""
-            last = getattr(data.instructor, "last_name", "") or ""
-            full_name = f"{first} {last}".strip()
-
-            if isinstance(data, dict):
-                data["instructor_name"] = full_name
-            else:
+        """Extracts and injects instructor_name from the SQLAlchemy ORM model or dict."""
+        
+        # Case 1: Input is a SQLAlchemy ORM model instance
+        if not isinstance(data, dict):
+            instructor = getattr(data, "instructor", None)
+            if instructor:
+                first = getattr(instructor, "first_name", "") or ""
+                last = getattr(instructor, "last_name", "") or ""
+                full_name = f"{first} {last}".strip()
+                # Dynamically attach it so from_attributes=True can read it
                 setattr(data, "instructor_name", full_name)
+            return data
+
+        # Case 2: Input is already a dictionary
+        if isinstance(data, dict):
+            instructor = data.get("instructor")
+            if instructor:
+                if isinstance(instructor, dict):
+                    first = instructor.get("first_name", "") or ""
+                    last = instructor.get("last_name", "") or ""
+                else:
+                    first = getattr(instructor, "first_name", "") or ""
+                    last = getattr(instructor, "last_name", "") or ""
+                data["instructor_name"] = f"{first} {last}".strip()
+                
         return data
 
 
