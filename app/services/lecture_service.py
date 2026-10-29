@@ -14,7 +14,7 @@ from app.schemas.course import (
     LectureUpdate,
 )
 from app.services.course_duration_service import update_section_and_course_duration
-from app.services.storage_service import delete_lecture_r2_folder
+from app.services.storage_service import delete_file_from_r2_by_url, delete_lecture_r2_folder
 from app.utils.video import update_course_section_and_lecture_count
 
 # Get a logger for this file
@@ -191,10 +191,57 @@ async def update_lecture(
     return await get_lecture_by_id(db=db, lecture_id=lecture.id)
 
 
+# async def delete_lecture(db: AsyncSession, current_user: User, lecture_id: int) -> None:
+#     result = await db.execute(
+#         select(Lecture)
+#         .options(selectinload(Lecture.section).selectinload(Section.course))
+#         .where(Lecture.id == lecture_id)
+#     )
+#     lecture = result.scalar_one_or_none()
+#     if not lecture or not lecture.section or not lecture.section.course:
+#         raise NotFoundException(f"Lecture not found with id: {lecture_id}")
+
+#     if lecture.section.course.instructor_id != current_user.id:
+#         raise UnauthorizedException("Unauthorized")
+
+#     content_url = lecture.content_url
+#     section_id = lecture.section_id
+#     course_id = lecture.section.course.id
+
+#     # 1. Check how many lectures share this exact same R2 content_url BEFORE deleting
+#     is_shared = False
+#     if content_url:
+#         usage_check = await db.execute(
+#             select(func.count(Lecture.id)).where(Lecture.content_url == content_url)
+#         )
+#         total_sharing = usage_check.scalar_one()
+#         # If total sharing is greater than 1, it means other lectures (e.g., in the parent course) use it
+#         is_shared = total_sharing > 1
+
+#     # 2. Delete the lecture row from database
+#     await db.delete(lecture)
+
+#     # 3. Update cached course counts & commit DB state
+#     await update_course_section_and_lecture_count(db, course_id)
+#     await db.commit()
+
+#     # 4. R2 Safe-Cleanup: Only delete physical files from R2 if NO OTHER lectures shared this content_url
+#     if content_url and not is_shared:
+#         await delete_lecture_r2_folder(
+#             lecture_id
+#         )  # Safe to delete from R2 because it's completely orphaned
+
+#     if section_id:
+#         await update_section_and_course_duration(db, section_id)
+
+
 async def delete_lecture(db: AsyncSession, current_user: User, lecture_id: int) -> None:
     result = await db.execute(
         select(Lecture)
-        .options(selectinload(Lecture.section).selectinload(Section.course))
+        .options(
+            selectinload(Lecture.section).selectinload(Section.course),
+            selectinload(Lecture.resources),
+        )
         .where(Lecture.id == lecture_id)
     )
     lecture = result.scalar_one_or_none()
@@ -208,31 +255,35 @@ async def delete_lecture(db: AsyncSession, current_user: User, lecture_id: int) 
     section_id = lecture.section_id
     course_id = lecture.section.course.id
 
-    # 1. Check how many lectures share this exact same R2 content_url BEFORE deleting
+    # 1. Delete all attached resources from R2 first
+    if lecture.resources:
+        for resource in lecture.resources:
+            if resource.file_url:
+                await delete_file_from_r2_by_url(resource.file_url)
+
+    # 2. Check how many lectures share this exact same R2 content_url BEFORE deleting
     is_shared = False
     if content_url:
         usage_check = await db.execute(
             select(func.count(Lecture.id)).where(Lecture.content_url == content_url)
         )
         total_sharing = usage_check.scalar_one()
-        # If total sharing is greater than 1, it means other lectures (e.g., in the parent course) use it
         is_shared = total_sharing > 1
 
-    # 2. Delete the lecture row from database
+    # 3. Delete the lecture row from database (cascade will handle resource rows)
     await db.delete(lecture)
 
-    # 3. Update cached course counts & commit DB state
+    # 4. Update cached course counts & commit DB state
     await update_course_section_and_lecture_count(db, course_id)
     await db.commit()
 
-    # 4. R2 Safe-Cleanup: Only delete physical files from R2 if NO OTHER lectures shared this content_url
+    # 5. R2 Safe-Cleanup: Only delete physical files from R2 if NO OTHER lectures shared this content_url
     if content_url and not is_shared:
-        await delete_lecture_r2_folder(
-            lecture_id
-        )  # Safe to delete from R2 because it's completely orphaned
+        await delete_lecture_r2_folder(course_id, lecture.id)
 
     if section_id:
         await update_section_and_course_duration(db, section_id)
+        
 
 
 async def get_all_lectures_by_section_id(
