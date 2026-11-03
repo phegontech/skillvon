@@ -37,7 +37,7 @@ class LectureCreate(CamelBaseModel):
     content_type: ContentType
     content_url: str | None = None
     is_preview: bool = False
-    duration_seconds: int = 0
+    duration_seconds: int | None = 0
     duration_string: str | None = None
 
 
@@ -64,7 +64,7 @@ class LectureResponse(CamelBaseModel):
     video_id: str | None = None
     position: int
     is_preview: bool
-    duration_seconds: int
+    duration_seconds: int | None = 0
     duration_string: str | None = None
     resources: list[ResourceSchema] = []
     links: list[LinkSchema] = []
@@ -191,7 +191,7 @@ class SectionLectureResponse(CamelBaseModel):
     course_id: int
     title: str
     position: int
-    duration_seconds: int
+    duration_seconds: int | None = 0
     duration_string: str | None = None
     lectures: list[LectureResponse] = []
 
@@ -201,7 +201,7 @@ class SectionResponse(CamelBaseModel):
     course_id: int
     title: str
     position: int
-    duration_seconds: int
+    duration_seconds: int | None = 0
     duration_string: str | None = None
 
 
