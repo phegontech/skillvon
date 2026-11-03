@@ -92,8 +92,8 @@ class CourseSummaryResponse(CourseBase):
     total_sections:int
     total_enrollments: int
     total_reviews: int
-    duration_seconds:int
-    duration_string:str
+    duration_seconds: int | None = 0
+    duration_string: str | None = None
     slug: str
     promotional_video_url: str | None = None
     is_bestseller: bool
